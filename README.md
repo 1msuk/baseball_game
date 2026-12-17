@@ -6,9 +6,11 @@ HTML5 Canvas와 JavaScript만으로 만들었습니다. 캐릭터와 구장은 �
 
 ![주자 1루에서 2점 홈런을 치는 장면](docs/images/homerun.gif)
 
+**[바로 플레이하기](https://1msuk.github.io/baseball_game/)**
+
 ## 실행 방법
 
-저장소를 내려받아 `index.html`을 더블클릭하면 바로 시작됩니다. 설치할 것이 없고 서버도 필요 없습니다.
+위 링크를 열면 브라우저에서 바로 플레이할 수 있습니다. 내 컴퓨터에서 실행하려면 저장소를 내려받아 `index.html`을 더블클릭하면 됩니다. 설치할 것이 없고 서버도 필요 없습니다.
 
 ```bash
 git clone https://github.com/1msuk/baseball_game.git
