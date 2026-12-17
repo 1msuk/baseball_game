@@ -16,9 +16,8 @@
       const opt = { signal: this._abort.signal };
 
       this.touch = false;    // 마지막 입력이 터치였는지
-      this.absolute = false; // 터치한 지점을 바로 가리킬지(격투), 밀어서 조준할지(타석)
       this.rotated = false;  // 세로로 든 휴대폰에서 화면을 90도 눕혀 그리는 중인지
-      this._drag = null;
+      this._finger = null;   // 조준점이 따라가는 손가락
 
       canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') this._move(e); }, opt);
       canvas.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') this.pointer.inside = false; }, opt);
@@ -42,35 +41,29 @@
       }, opt);
     }
 
-    /** @param {boolean} key 마우스가 아니라 키보드나 화면 버튼에서 온 입력인지 */
-    _push(type, key = false) {
-      if (this._queue.length < 8) this._queue.push({ type, key, x: this.pointer.x, y: this.pointer.y });
+    /**
+     * @param {boolean} key 마우스가 아니라 키보드나 화면 버튼에서 온 입력인지
+     * @param {boolean} tap 손가락으로 화면을 직접 누른 입력인지
+     */
+    _push(type, key = false, tap = false) {
+      if (this._queue.length < 8) this._queue.push({ type, key, tap, x: this.pointer.x, y: this.pointer.y });
     }
 
     /**
-     * 터치 조작. 화면 어디든 밀면 노트북 터치패드처럼 조준점이 상대적으로 움직인다.
-     * 손가락이 공을 가리지 않고, 다른 손가락으로 버튼을 동시에 누를 수 있다.
+     * 터치 조작. 화면을 누르면 그 자리가 곧 조준점이고 바로 스윙(격투에서는 공격)한다.
+     * 누른 채 움직이면 조준점이 손가락을 따라가므로 번트에서 배트 위치를 고칠 수 있다.
+     * 가장 나중에 닿은 손가락만 따라가 다른 손가락이 화면에 얹혀 있어도 입력이 막히지 않는다.
      */
     _bindTouch(opt) {
       document.addEventListener('pointerdown', (e) => {
         this.touch = e.pointerType === 'touch';
-        if (!this.touch || this._drag || e.target.closest('button, label, input, .cover, .panel, #title')) return;
-        if (this.absolute) { this._move(e); this._push('primary'); return; }
-        this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        if (!this.touch || e.target.closest('button, label, input, .cover, .panel, #title')) return;
+        this._finger = e.pointerId;
+        this._move(e);
+        this._push('primary', false, true);
       }, opt);
-      document.addEventListener('pointermove', (e) => {
-        const d = this._drag;
-        if (!d || e.pointerId !== d.id) return;
-        const k = (this.view.W / (this.canvas.clientWidth || this.view.W)) * 1.1, { clamp } = BB.M;
-        const mx = e.clientX - d.x, my = e.clientY - d.y;
-        // 화면이 시계 방향으로 90도 누워 있으면 손가락의 아래쪽이 게임의 오른쪽이다.
-        const [gx, gy] = this.rotated ? [my, -mx] : [mx, my];
-        this.pointer.x = clamp(this.pointer.x + gx * k, 0, this.view.W);
-        this.pointer.y = clamp(this.pointer.y + gy * k, 0, this.view.H);
-        this.pointer.inside = true;
-        d.x = e.clientX; d.y = e.clientY;
-      }, opt);
-      const end = (e) => { if (this._drag?.id === e.pointerId) this._drag = null; };
+      document.addEventListener('pointermove', (e) => { if (e.pointerId === this._finger) this._move(e); }, opt);
+      const end = (e) => { if (e.pointerId === this._finger) this._finger = null; };
       document.addEventListener('pointerup', end, opt);
       document.addEventListener('pointercancel', end, opt);
     }
@@ -81,8 +74,9 @@
       if (!r.width || !r.height) return;
       const u = this.rotated ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
       const v = this.rotated ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height;
-      this.pointer.x = u * this.view.W;
-      this.pointer.y = v * this.view.H;
+      // 손가락은 구장 밖 여백을 누를 수도 있어 화면 안으로 제한한다.
+      this.pointer.x = BB.M.clamp(u, 0, 1) * this.view.W;
+      this.pointer.y = BB.M.clamp(v, 0, 1) * this.view.H;
       this.pointer.inside = true;
     }
 

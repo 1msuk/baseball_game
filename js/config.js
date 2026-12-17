@@ -79,6 +79,9 @@
       hard: Object.freeze({ label: '어려움', timeScale: 0.64, kmh: 5, breaking: 0.65, zoneRate: 0.5, spread: 1.25, window: 0.055, aimR: 0.18, hintAt: 0.5, ring: false, awayRun: 0.5, error: 0.035, inside: 1.6, wild: 0.024, bean: 0.055,
         fight: Object.freeze({ windup: 0.4, rest: [0.3, 0.8], evade: 0.2, learn: 0.9, feint: 0.7, damage: 1.6 }) }),
     }),
+    // 터치 보정. 손가락은 굵고 화면까지 옮기는 시간이 걸린다.
+    // window·aimR·hintAt: 난이도 값에 곱하는 배율, lag: 터치 화면의 입력 지연을 감안해 판정에서 빼 주는 시간(초)
+    TOUCH: Object.freeze({ window: 1.25, aimR: 1.3, hintAt: 0.4, lag: 0.035 }),
     // 태양은 카메라 왼쪽 뒤. 높이 1m당 그림자가 x, z 방향으로 밀리는 거리.
     SUN: Object.freeze({ shadowX: 0.62, shadowZ: 0.5 }),
   });

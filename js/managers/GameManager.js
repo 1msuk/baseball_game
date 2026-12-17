@@ -76,8 +76,10 @@
     get diff() {
       let d = CONFIG.DIFFICULTY[this.diffKey];
       if (this.boost > 0) d = { ...d, kmh: d.kmh - 5, window: d.window * 1.2, aimR: d.aimR * 1.15 };
-      // 손가락 조준은 마우스보다 부정확하므로 판정을 조금 넓힌다.
-      if (this.input.touch) d = { ...d, window: d.window * 1.15, aimR: d.aimR * 1.25 };
+      if (this.input.touch) {
+        const T = CONFIG.TOUCH;
+        d = { ...d, window: d.window * T.window, aimR: d.aimR * T.aimR, hintAt: d.hintAt * T.hintAt, lag: T.lag };
+      }
       return d;
     }
 
@@ -172,7 +174,7 @@
             this.audio.play('tension');
           },
           update: (dt) => this._updateFight(dt),
-          exit: () => { this.input.absolute = false; this.fight.stop(); this.effects.clear(); Object.assign(this.camera, this.camera.home()); },
+          exit: () => { this.fight.stop(); this.effects.clear(); Object.assign(this.camera, this.camera.home()); },
         })
         .on(S.GAME_OVER, {
           enter: () => {
@@ -236,7 +238,10 @@
       // 배트가 홈플레이트에 도달한 순간에만 판정한다.
       const ok = this.batting.swing((aim) => {
         if (this.state !== S.BATTING) { this.batting.last = { contact: false, why: '스윙이 빨랐다' }; return; }
-        const r = this.batting.judge(this.pitch.offset, aim, this.pitch.path.to, this.diff);
+        const { diff, pitch } = this;
+        // 포수가 이미 잡은 공은 판정이 넓어져 있어도 칠 수 없다.
+        const dt = pitch.caught ? Math.max(pitch.offset, diff.window * 1.01) : pitch.offset - (diff.lag || 0);
+        const r = this.batting.judge(dt, aim, pitch.path.to, diff);
         this.batting.last = r;
         if (r.contact) this.sm.go(S.BALL_IN_PLAY, r);
       });
@@ -548,6 +553,7 @@
         return;
       }
       if (ev.type === 'bunt' && (s === S.READY || s === S.PITCHING || s === S.BATTING)) this.buntOn = !this.buntOn;
+      if (ev.tap && this.buntOn) return; // 번트 중 터치는 배트를 댈 위치만 정한다
       if (ev.type === 'primary' && (s === S.READY || s === S.PITCHING || s === S.BATTING)) this._swing();
       if (ev.type === 'secondary' && (s === S.PITCHING || s === S.BATTING) && this.batting.dodge()) this.buntOn = false;
     }
@@ -648,12 +654,11 @@
         for (const a of this.scene) a.update(dt);
         if (this.fielding.batterGone) this.batter.update(dt);
       }
-      this.input.absolute = this.state === S.FIGHT;
       this._syncBunt();
       this.batting.update(this.input.pointer);
       if (this.batter.clipName === 'swing' && this.batter.clipTime < 0.13) this.batter.aim = { ...this.batting.aim };
       this.excitement += ((this.outcome?.homeRun || this.rules.over || this.state === S.FIGHT ? 1 : this.outcome?.runs ? 0.8 : this.batted ? 0.4 : 0.15) - this.excitement) * dt * 1.5;
-      if (this.pitcher.angry && (this.showdown || this.diff.hintAt < 0.5)) this._steam(dt);
+      if (this.pitcher.angry && (this.showdown || CONFIG.DIFFICULTY[this.diffKey].hintAt < 0.5)) this._steam(dt);
       this.effects.update(dt, this._freeze > 0 ? null : this.ball);
       if (!this.batted) this.fielding.jogHome(dt);
       this.audio.setCrowd(this.excitement);

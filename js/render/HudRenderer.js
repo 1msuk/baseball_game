@@ -330,7 +330,7 @@
       ctx.fillStyle = CREAM; ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(x + 2, y + 22); ctx.lineTo(x - 18, y + 33); ctx.lineTo(x + 2, y + 44); ctx.fill(); ctx.stroke();
       ctx.fillRect(x + 1.5, y + 20, 5, 26);
-      const [a, b] = bunting ? ['번트 자세', '공 높이에 배트를 맞추세요'] : touch ? ['스윙 버튼 = 스윙', '화면을 밀어 조준하세요'] : ['좌클릭 = 스윙', '공이 다 왔을 때 클릭!'];
+      const [a, b] = bunting ? ['번트 자세', touch ? '배트를 댈 곳을 누르세요' : '공 높이에 배트를 맞추세요'] : touch ? ['터치 = 스윙', '공이 올 곳을 누르세요!'] : ['좌클릭 = 스윙', '공이 다 왔을 때 클릭!'];
       const mouse = !touch && !bunting, tx = x + (mouse ? 58 : 22);
       if (mouse) this._mouse(x + 32, y + 33, 'left', 1.25);
       this._text(a, tx, y + 24, 25, INK, 'left', 236 - (tx - x) - 12);

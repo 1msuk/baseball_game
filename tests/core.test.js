@@ -608,3 +608,36 @@ test('배포: 모든 CSS·JS 주소에 현재 버전이 붙어 있고 파일이 
   assert.ok(links.length > 20);
   for (const [file, v] of links) { assert.equal(v, version, file); assert.ok(fs.existsSync(path.join(root, file)), file); }
 });
+
+test('터치: 누른 자리가 조준점이 되고 바로 스윙 입력이 들어간다(세로로 든 화면 포함)', () => {
+  const saved = [globalThis.document, globalThis.window];
+  globalThis.document = new EventTarget(); globalThis.window = new EventTarget();
+  require('../js/managers/InputManager.js');
+  try {
+    const canvas = new EventTarget();
+    const input = new BB.InputManager(canvas, { W: 1280, H: 720 });
+    const fire = (type, x, y, id = 1, button = false) => {
+      const e = Object.assign(new Event(type), { pointerType: 'touch', pointerId: id, clientX: x, clientY: y });
+      Object.defineProperty(e, 'target', { value: { closest: () => button } });
+      document.dispatchEvent(e);
+    };
+    const box = (left, top, width, height) => { canvas.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height }); };
+    box(100, 0, 640, 360);
+    fire('pointerdown', 420, 90);
+    assert.deepEqual([input.pointer.x, input.pointer.y], [640, 180]);
+    assert.deepEqual(input.drain().map((e) => [e.type, e.tap, e.x, e.y]), [['primary', true, 640, 180]]);
+    fire('pointermove', 740, 360);
+    assert.deepEqual([input.pointer.x, input.pointer.y], [1280, 720]);
+    assert.equal(input.drain().length, 0); // 누른 채 움직이면 조준만 바뀐다
+    fire('pointerdown', 420, 180, 2); // 첫 손가락이 화면에 남아 있어도 두 번째 터치가 먹는다
+    assert.equal(input.drain().length, 1);
+    fire('pointerdown', 10, 10, 3, true); // 버튼을 누른 손가락은 스윙이 아니다
+    assert.equal(input.drain().length, 0);
+    fire('pointerdown', 0, 180, 4); // 구장 밖 여백
+    assert.equal(input.pointer.x, 0);
+    input.rotated = true; box(0, 0, 360, 640);
+    fire('pointerdown', 270, 160, 5);
+    assert.deepEqual([input.pointer.x, input.pointer.y], [320, 180]);
+    input.dispose();
+  } finally { [globalThis.document, globalThis.window] = saved; }
+});

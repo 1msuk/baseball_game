@@ -38,7 +38,7 @@ body {
 }
 .diff input:checked + span { background: var(--red); color: #fff; }
 .diff input:focus-visible + span { outline: 4px solid #fff; outline-offset: 2px; }
-#title p { margin: 0; padding: .35em .8em; border-radius: 8px; background: var(--ink); color: var(--cream); font-size: max(13px, calc(var(--c) * 1.3)); max-width: calc(var(--c) * 46); text-align: right; }
+#title p { margin: 0; word-break: keep-all; padding: .35em .8em; border-radius: 8px; background: var(--ink); color: var(--cream); font-size: max(13px, calc(var(--c) * 1.3)); max-width: calc(var(--c) * 46); text-align: right; }
 
 button {
   min-height: 44px; padding: .45em 1em; border: 3px solid var(--ink); border-radius: 10px;
@@ -108,20 +108,20 @@ kbd { margin-left: .4em; font: inherit; opacity: .6; }
 .narrow .panel h2 { font-size: 34px; }
 .narrow kbd { display: none; }
 /* 입력 방식별 안내와 버튼 */
-.by-touch, #btnSwing { display: none; }
+.by-touch { display: none; }
 .touch .by-touch { display: block; } .touch .by-mouse, .touch kbd { display: none; }
 #btnBunt[aria-pressed=true] { background: var(--red); color: #fff; }
-[data-state=FIGHT] :is(#btnBunt, #btnSwing), :is([data-state=TITLE], [data-state=GAME_OVER]) #btnBunt { display: none !important; }
+[data-state=FIGHT] #btnBunt, :is([data-state=TITLE], [data-state=GAME_OVER]) #btnBunt { display: none !important; }
 
-/* 터치: 엄지가 닿는 곳에 큰 버튼을 두고 나머지 화면은 모두 조준용으로 비운다. */
+/* 터치: 엄지가 닿는 곳에 큰 버튼을 두고 나머지 화면은 모두 터치 스윙용으로 비운다. */
+.touch body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* 길게 눌러도 글자 선택이나 돋보기가 뜨지 않게 한다 */
 .touch button, .touch label { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .touch #controls { position: fixed; inset: auto 0 0; height: 0; display: block; }
 .touch #controls button { position: absolute; display: block; }
-.touch #btnSwing { right: 18px; bottom: 22px; width: 104px; height: 104px; border-radius: 50%; background: var(--gold); font-size: 24px; }
-.touch #btnDodge { right: 134px; bottom: 22px; width: 84px; height: 60px; padding: 0; }
+.touch #btnDodge { right: 18px; bottom: 22px; width: 92px; height: 72px; padding: 0; }
 .touch[class] [data-state=FIGHT] #btnDodge { right: 18px; width: 104px; height: 104px; border-radius: 50%; background: var(--gold); }
-.touch #btnBunt { position: fixed; left: 18px; bottom: 22px; width: 84px; height: 60px; padding: 0; }
-.touch #btnPause { left: 18px; bottom: 96px; width: 84px; padding: 0; font-size: 15px; }
+.touch #btnBunt { position: fixed; left: 18px; bottom: 22px; width: 92px; height: 72px; padding: 0; }
+.touch #btnPause { left: 18px; bottom: 108px; width: 92px; padding: 0; font-size: 15px; }
 .touch[class] [data-state=FIGHT] #btnPause { bottom: 22px; }
 .touch body:not([data-state=TITLE], [data-state=GAME_OVER]) #btnMute { display: none; }
 

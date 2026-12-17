@@ -54,7 +54,6 @@
       $(id).addEventListener('pointerdown', (e) => { if (e.button === 0) game.input.inject(type); });
       $(id).addEventListener('click', (e) => { if (e.detail === 0) game.input.inject(type); e.currentTarget.blur(); });
     };
-    press('btnSwing', 'primary');
     press('btnBunt', 'bunt');
     press('btnDodge', 'secondary');
     // 터치 기기에서는 큰 버튼 배치로 바꾼다. 마우스를 쓰면 원래 배치로 돌아온다.
