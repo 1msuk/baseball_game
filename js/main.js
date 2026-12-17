@@ -118,7 +118,7 @@
     };
     let saved = null;
     try { saved = localStorage.getItem(BRAWL_KEY); } catch { /* 저장소가 막힌 환경 */ }
-    setBrawl(saved !== '0', false);
+    setBrawl(saved === '1', false); // 기본은 꺼짐. 직접 켠 적이 있으면 켜 둔다
     switches.forEach((c) => c.addEventListener('change', () => setBrawl(c.checked, true)));
 
     const radios = document.querySelectorAll('input[name=diff]');

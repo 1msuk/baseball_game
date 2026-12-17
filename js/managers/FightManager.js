@@ -44,6 +44,12 @@
       this.enemy = null;
     }
 
+    /** 말싸움 유형을 무작위로 고른다. 직전에 나온 유형은 빼서 같은 대화가 연달아 나오지 않는다. */
+    static pickTalk(talks, last = null, rnd = Math.random) {
+      const pool = talks.length > 1 ? talks.filter((t) => t !== last) : talks;
+      return pool[Math.floor(rnd() * pool.length)] || [];
+    }
+
     /** @param {Array<{who:'player'|'enemy', text:string}>} talk 격투 전 대사 */
     start(diff, talk = []) {
       const make = (side, actor) => ({

@@ -581,22 +581,23 @@ test('번트 수비: 주자가 진루하고, 무작위 4000개에서 주자가 �
 });
 
 test('말싸움: 대사가 순서대로 나오고 끝나면 격투로 넘어가며, 건너뛰어도 한 번만 시작된다', () => {
-  assert.deepEqual(BB.BRAWL_TALK.map((l) => l.who), ['player', 'enemy', 'enemy', 'player']);
-  const make = () => { const f = new BB.FightManager(new BB.EnemyAI(BB.M.seeded(4)), BB.Actors.createFighters()); f.start(D.normal, BB.BRAWL_TALK); return f; };
-  const f = make();
-  assert.equal(f.phase, 'talk'); assert.equal(f.attack('head'), false); assert.equal(f.dodge(), false);
-  const said = [];
-  for (const l of BB.BRAWL_TALK) {
-    spin(f, 0.2); assert.ok(f.typed > 0 && f.typed < l.text.length);
-    f.advanceTalk(); assert.equal(f.typed, l.text.length); // 한 번 누르면 끝까지 표시
-    said.push(f.current.text); spin(f, 1); f.advanceTalk();
+  for (const talk of BB.BRAWL_TALKS) {
+    const make = () => { const f = new BB.FightManager(new BB.EnemyAI(BB.M.seeded(4)), BB.Actors.createFighters()); f.start(D.normal, talk); return f; };
+    const f = make();
+    assert.equal(f.phase, 'talk'); assert.equal(f.attack('head'), false); assert.equal(f.dodge(), false);
+    const said = [];
+    for (const l of talk) {
+      spin(f, 0.2); assert.ok(f.typed > 0 && f.typed < l.text.length);
+      f.advanceTalk(); assert.equal(f.typed, l.text.length); // 한 번 누르면 끝까지 표시
+      said.push(f.current.text); spin(f, 1); f.advanceTalk();
+    }
+    assert.deepEqual(said, talk.map((l) => l.text));
+    assert.equal(f.phase, 'intro');
+    assert.equal(spin(f, 3).filter((e) => e.type === 'begin').length, 1);
+    const g = make(); g.skipTalk(); g.skipTalk(); g.advanceTalk();
+    const ev = spin(g, 3);
+    assert.deepEqual(['ready', 'begin'].map((t) => ev.filter((e) => e.type === t).length), [1, 1]);
   }
-  assert.deepEqual(said, BB.BRAWL_TALK.map((l) => l.text));
-  assert.equal(f.phase, 'intro');
-  assert.equal(spin(f, 3).filter((e) => e.type === 'begin').length, 1);
-  const g = make(); g.skipTalk(); g.skipTalk(); g.advanceTalk();
-  const ev = spin(g, 3);
-  assert.deepEqual(['ready', 'begin'].map((t) => ev.filter((e) => e.type === t).length), [1, 1]);
   const none = new BB.FightManager(new BB.EnemyAI(), BB.Actors.createFighters()); none.start(D.normal, []);
   assert.equal(none.phase, 'intro');
 });
@@ -640,4 +641,18 @@ test('터치: 누른 자리가 조준점이 되고 바로 스윙 입력이 들�
     assert.deepEqual([input.pointer.x, input.pointer.y], [320, 180]);
     input.dispose();
   } finally { [globalThis.document, globalThis.window] = saved; }
+});
+
+test('말싸움 유형: 네 가지가 무작위로 고르게 나오고 같은 유형이 연달아 나오지 않는다', () => {
+  assert.deepEqual(BB.BRAWL_TALKS.map((t) => t.map((l) => l.who[0]).join('')), ['peeep', 'pep', 'pep', 'ppeee']);
+  const rnd = BB.M.seeded(9), count = new Map();
+  let last = null;
+  for (let i = 0; i < 4000; i++) {
+    const t = BB.FightManager.pickTalk(BB.BRAWL_TALKS, last, rnd);
+    assert.notEqual(t, last);
+    count.set(t, (count.get(t) || 0) + 1); last = t;
+  }
+  assert.equal(count.size, 4);
+  for (const n of count.values()) assert.ok(n > 850 && n < 1150, String(n));
+  assert.deepEqual(BB.FightManager.pickTalk([]), []);
 });

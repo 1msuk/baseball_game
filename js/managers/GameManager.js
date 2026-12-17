@@ -32,7 +32,7 @@
       this.bench = BB.Actors.createBench();
       this.fight = new BB.FightManager(this.ai, this.fighters);
       this.fight.probe = (region, at) => this._stillThere(region, at);
-      this.brawlOn = true; // 끄면 고의 사구도 1루 출루로만 처리한다
+      this.brawlOn = false; // 기본은 꺼짐. 꺼져 있으면 고의 사구도 1루 출루로만 처리한다
       let store = null;
       try { store = window.localStorage; } catch { /* 저장소가 막힌 환경 */ }
       this.stats = new BB.StatsManager(store);
@@ -167,7 +167,8 @@
           enter: () => {
             this._clearPlay();
             this.ai.calm(); // 한 번 폭발하면 긴장이 풀린다
-            this.fight.start(this.diff, BB.BRAWL_TALK);
+            this._talk = BB.FightManager.pickTalk(BB.BRAWL_TALKS, this._talk);
+            this.fight.start(this.diff, this._talk);
             this.bench.forEach((a, i) => { a.play('standoff'); a.clipTime = (i * 0.37) % 1.6; });
             this._fightSlow = 0;
             Object.assign(this.camera, this._fightShot());
