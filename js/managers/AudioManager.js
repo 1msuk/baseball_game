@@ -79,6 +79,8 @@
 
     _setup(ctx) {
       this.ctx = ctx;
+      // resume()과 suspend()는 비동기라 연달아 부르면 순서가 뒤바뀔 수 있다. 멈춰야 하는데 켜졌으면 다시 멈춘다.
+      ctx.onstatechange = () => { if (this.held && ctx.state === 'running') ctx.suspend().catch(() => {}); };
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : 0.8;
       const limiter = ctx.createDynamicsCompressor(); // 소리가 겹쳐도 깨지지 않게 한다

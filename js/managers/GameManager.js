@@ -489,11 +489,12 @@
       this.countdown = RESUME_DELAY;
     }
 
-    _unpause() {
+    /** @param {boolean} silent 종료할 때처럼 소리를 되살리지 않고 정지만 푼다 */
+    _unpause(silent = false) {
       this.paused = false;
       this.countdown = 0;
       this.input.flush();
-      this.audio.hold(false);
+      if (!silent) this.audio.hold(false);
       this.ui.onPause(false);
     }
 
@@ -512,6 +513,7 @@
 
     /** 게임을 끝낸다. 루프와 소리를 모두 멈춘다. */
     quit() {
+      if (this.paused) this._unpause(true);
       this.toTitle();
       this.stop();
       Object.assign(this.camera, this.camera.home());
