@@ -49,6 +49,19 @@ test('상태 머신: 상태를 벗어나면 예약 작업이 폐기된다', () =
   assert.equal(n, 0);
 });
 
+test('상태 머신: 중단은 어느 상태에서든 가능하고 종료 처리와 예약 폐기를 거친다', () => {
+  for (const from of Object.values(S).filter((x) => x !== S.TITLE)) {
+    const sm = new BB.StateMachine(from, BB.TRANSITIONS);
+    let late = 0, exits = 0;
+    sm.on(from, { exit: () => exits++ });
+    sm.after(0.1, () => late++);
+    assert.equal(sm.abort(S.TITLE), true);
+    run(sm, 1);
+    assert.deepEqual([sm.current, late, exits], [S.TITLE, 0, 1]);
+    assert.equal(sm.go(S.FIGHT), false, '중단 뒤에도 전환표는 그대로다');
+  }
+});
+
 test('투구: 릴리스는 한 번만 발생하고 대기 동작으로 복귀한다', () => {
   const p = BB.Actors.createPitcher(), pm = new BB.PitchManager(p, new BB.EnemyAI(BB.M.seeded(1)));
   let n = 0;

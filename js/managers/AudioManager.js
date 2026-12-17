@@ -61,6 +61,7 @@
       this.ctx = null;
       this.voices = 0;
       this.crowdLevel = 0;
+      this.held = false; // 일시정지 중에는 클릭해도 소리를 다시 켜지 않는다
       this.muted = false;
       try { this.muted = localStorage.getItem(STORE_KEY) === '1'; } catch { /* 저장소가 막힌 환경 */ }
     }
@@ -69,7 +70,7 @@
     unlock() {
       try {
         if (!this.ctx) this._setup(this._create());
-        if (this.ctx.state === 'suspended' && this.ctx.resume) this.ctx.resume().catch(() => {});
+        if (!this.held && this.ctx.state === 'suspended' && this.ctx.resume) this.ctx.resume().catch(() => {});
       } catch (err) {
         console.warn('[오디오] 사용할 수 없어 무음으로 진행합니다:', err.message);
         this.ctx = null;
@@ -106,6 +107,12 @@
       if (!this.ctx || Math.abs(level - this.crowdLevel) < 0.02) return;
       this.crowdLevel = level;
       this.crowd.gain.setTargetAtTime(0.02 + level * 0.12, this.ctx.currentTime, 0.4);
+    }
+
+    /** 일시정지·종료 시 재생 중이던 소리까지 그대로 멈추고, 해제하면 이어서 재생한다. */
+    hold(on) {
+      this.held = on;
+      if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
     }
 
     toggleMute() {

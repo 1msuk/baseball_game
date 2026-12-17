@@ -42,6 +42,17 @@
       return true;
     }
 
+    /**
+     * 사용자가 경기를 중단할 때만 쓰는 강제 전환. 전환표는 무시하지만
+     * 종료 처리와 예약 작업 폐기는 go()와 똑같이 거치므로 이전 경기의 흔적이 남지 않는다.
+     */
+    abort(next, payload) {
+      if (this._busy || this.current === next) return false;
+      const table = this._table;
+      this._table = { ...table, [this.current]: [next] };
+      try { return this.go(next, payload); } finally { this._table = table; }
+    }
+
     /** 현재 상태가 유지될 때만 sec초 뒤 실행된다. */
     after(sec, fn) { this._timers.push({ at: this.time + sec, fn }); }
 

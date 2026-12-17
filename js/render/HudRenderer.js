@@ -270,6 +270,15 @@
       ctx.globalAlpha = 1;
     }
 
+    /** 재개 카운트다운. 0.6초마다 3, 2, 1 */
+    resumeCount(left) {
+      const { ctx } = this, n = Math.ceil(left / 0.6), k = (left / 0.6) % 1 || 1;
+      ctx.fillStyle = 'rgba(29,19,48,.35)'; ctx.fillRect(0, 0, 1280, 720);
+      ctx.font = `${130 + k * 50}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK; ctx.lineWidth = 34; ctx.strokeText(n, 640, 330);
+      ctx.fillStyle = GOLD; ctx.fillText(n, 640, 330);
+    }
+
     /** 처음 두 번 스윙할 때까지만 나오는 말풍선 */
     swingTip(time) {
       const { ctx } = this, x = 800, y = 430 + Math.sin(time * 4) * 4;

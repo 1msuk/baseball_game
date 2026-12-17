@@ -24,11 +24,13 @@
       }, opt);
       canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opt);
       window.addEventListener('keydown', (e) => {
-        if (e.repeat || e.target instanceof HTMLButtonElement) return;
+        if (e.repeat) return;
+        if (e.code === 'Escape' || e.code === 'KeyP') { this._push('pause'); return; }
+        // 버튼·라디오에 초점이 있을 때 Space/Enter는 원래 동작(누르기, 고르기)에 맡긴다.
+        if (e.target instanceof HTMLButtonElement || (e.target instanceof HTMLInputElement && e.code === 'Space')) return;
         if (e.code === 'Space') { e.preventDefault(); this._push('secondary'); }
         if (e.code === 'KeyM') this._push('mute');
         if (e.code === 'Enter') this._push('start');
-        if (e.code === 'Escape') this._push('title');
       }, opt);
     }
 

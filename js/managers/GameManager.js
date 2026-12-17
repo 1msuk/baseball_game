@@ -13,6 +13,7 @@
   'use strict';
 
   const { State: S, CONFIG } = BB;
+  const RESUME_DELAY = 1.8; // 재개 전 카운트다운(초). 투구 도중 멈췄다가 바로 공이 날아오는 것을 막는다
   const PLAY_SPEED = 1.5; // 타구·수비·주루 재생 속도
   const GRADE_NAME = { perfect: '정타!', good: '좋은 타격', normal: '컨택', weak: '빗맞음' };
 
@@ -51,7 +52,8 @@
       this.time = 0;
       this.excitement = 0.15;
       this._freeze = 0;
-      this._leave = false;
+      this.paused = false;
+      this.countdown = 0; // 재개까지 남은 시간
       this._acc = 0;
       this._last = 0;
       this._raf = 0;
@@ -94,11 +96,10 @@
 
     _defineStates() {
       this.sm
-        .on(S.TITLE, { enter: () => { this._leave = false; this.rules.reset(); this._clearPlay(); } })
+        .on(S.TITLE, { enter: () => { this._freeze = 0; this.boost = 0; this.notice = null; this.rules.reset(); this._clearPlay(); } })
         .on(S.READY, {
           enter: (_p, prev) => {
             if (prev === S.TITLE || prev === S.GAME_OVER) {
-              this._leave = false;
               this.rules.reset();
               this.ai.calm();
               this.boost = 0;
@@ -106,10 +107,10 @@
             }
             this._clearPlay();
             // 투구 간격도 무작위라 리듬만으로 타이밍을 맞출 수 없다.
-            const wait = this._leave ? 0 : (this.notice ? 2.4 : 0.9) + Math.random() * 1.1;
-            this.sm.after(wait, () => this.sm.go(this._leave ? S.TITLE : S.PITCHING));
+            const wait = (this.notice ? 2.4 : 0.9) + Math.random() * 1.1;
+            this.sm.after(wait, () => this.sm.go(S.PITCHING));
           },
-          exit: () => { this.notice = null; if (this.boost > 0 && !this._leave) this.boost--; },
+          exit: () => { this.notice = null; if (this.boost > 0) this.boost--; },
         })
         .on(S.PITCHING, {
           enter: () => this.pitch.start(this.diff, this.rules, () => { this.audio.play('pitch'); this.sm.go(S.BATTING); }),
@@ -439,6 +440,7 @@
     // ───────── 입력과 루프 ─────────
 
     _handle(ev) {
+      if (ev.type === 'pause') { this.pause(); return; }
       if (ev.type === 'mute') { this.ui.onMute(this.audio.toggleMute()); return; }
       const s = this.state;
       if (s === S.TITLE || s === S.GAME_OVER) {
@@ -447,18 +449,12 @@
         return;
       }
       if (s === S.FIGHT) {
-        if (ev.type === 'title') this.sm.go(S.TITLE);
-        else if (this.fight.phase === 'done') { if (ev.type === 'start') this._leaveFight(); }
+        if (this.fight.phase === 'done') { if (ev.type === 'start') this._leaveFight(); }
         else if (ev.type === 'primary') {
           if (this.fight.attack(this.targetRegion, this.camera.unproject(ev.x, ev.y, this.fighters.enemy.sk.hip.z))) this.audio.play('swing');
         }
         else if (ev.type === 'secondary') this.fight.dodge();
         return;
-      }
-      if (ev.type === 'title') {
-        // 투구 중에는 즉시 끊지 않고 플레이가 끝난 뒤 이동한다.
-        this._leave = true;
-        if (s === S.READY) this.sm.go(S.TITLE);
       }
       if (ev.type === 'primary' && (s === S.READY || s === S.PITCHING || s === S.BATTING)) this._swing();
       if (ev.type === 'secondary' && (s === S.PITCHING || s === S.BATTING)) this.batting.dodge();
@@ -473,12 +469,80 @@
       }
     }
 
+    // ───────── 일시정지와 중단 ─────────
+
+    get canPause() { return this.state !== S.TITLE && this.state !== S.GAME_OVER; }
+
+    /** 일시정지는 별도 상태가 아니라 시계를 멈추는 것이라, 어느 장면에서든 멈춘 자리에서 이어진다. */
+    pause() {
+      if (this.paused || !this.canPause) return;
+      this.paused = true;
+      this.countdown = 0;
+      this.input.flush();
+      this.audio.hold(true);
+      this.ui.onPause(true, { rules: this.rules, diffKey: this.diffKey });
+    }
+
+    resume() {
+      if (!this.paused) return;
+      this._unpause();
+      this.countdown = RESUME_DELAY;
+    }
+
+    _unpause() {
+      this.paused = false;
+      this.countdown = 0;
+      this.input.flush();
+      this.audio.hold(false);
+      this.ui.onPause(false);
+    }
+
+    /** 진행 중인 경기를 버리고 초기화면으로 나간다. */
+    toTitle() {
+      if (this.paused) this._unpause();
+      this.sm.abort(S.TITLE);
+    }
+
+    /** 점수를 초기화하고 고른 난이도로 1회부터 다시 시작한다. */
+    restart(diffKey = this.diffKey) {
+      this.toTitle();
+      this.setDifficulty(diffKey);
+      this.sm.go(S.READY);
+    }
+
+    /** 게임을 끝낸다. 루프와 소리를 모두 멈춘다. */
+    quit() {
+      this.toTitle();
+      this.stop();
+      Object.assign(this.camera, this.camera.home());
+      this.renderer.render(); // 멈춘 화면에 이전 경기 장면이 남지 않게 한다
+      this.audio.hold(true);
+    }
+
+    /** 종료 화면에서 다시 켠다. */
+    reopen() {
+      this.audio.hold(false);
+      this.start();
+    }
+
     /** 고정 스텝 로직. 렌더링 API를 호출하지 않는다. */
     update(dt) {
+      if (this.paused || this.countdown > 0) {
+        for (const ev of this.input.drain()) {
+          if (ev.type === 'mute') this._handle(ev);
+          if (ev.type === 'pause') { if (this.paused) this.resume(); else this.pause(); }
+        }
+        if (!this.paused) {
+          this.countdown = Math.max(0, this.countdown - dt);
+          this.batting.update(this.input.pointer); // 기다리는 동안 조준은 미리 맞출 수 있다
+        }
+        return;
+      }
       this.time += dt;
       for (const ev of this.input.drain()) {
         const before = this.state;
         this._handle(ev);
+        if (this.paused) return;
         if (this.state !== before) break; // 전환 이전에 쌓인 입력은 폐기
       }
       if (this._freeze > 0) { // 히트스톱 중에는 카메라 흔들림과 이펙트만 진행
@@ -547,7 +611,7 @@
       this._raf = requestAnimationFrame(frame);
     }
 
-    stop() { cancelAnimationFrame(this._raf); this._raf = 0; this._last = 0; }
+    stop() { cancelAnimationFrame(this._raf); this._raf = 0; this._last = 0; this._acc = 0; }
   }
 
   BB.GameManager = GameManager;

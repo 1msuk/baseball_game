@@ -11,6 +11,15 @@
       $('controls').hidden = over || state === BB.State.TITLE;
       $('over').hidden = !over;
       $('fightEnd').hidden = true;
+      $('pause').hidden = true;
+    },
+    onPause(on, info) {
+      $('pause').hidden = !on;
+      if (!on) return;
+      const { rules, diffKey } = info;
+      $('pauseScore').textContent = `${rules.inning}회말 · 홈 ${rules.score.home} : ${rules.score.away} 원정 · 난이도 ${BB.CONFIG.DIFFICULTY[diffKey].label}`;
+      document.querySelector(`input[name=redo][value=${diffKey}]`).checked = true;
+      $('btnResume').focus();
     },
     onMute(muted) {
       $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
@@ -37,19 +46,37 @@
       e.currentTarget.blur(); // 이후 Space 입력이 버튼을 다시 누르지 않게 한다
     });
     bind('btnStart', 'start');
-    bind('btnTitle', 'title');
+    bind('btnPause', 'pause');
     bind('btnDodge', 'secondary');
     bind('btnAgain', 'start');
     bind('btnHome', 'title');
     bind('btnReturn', 'start');
     bind('btnMute', 'mute');
+
+    const pick = (name) => document.querySelector(`input[name=${name}]:checked`).value;
+    const setTitleDiff = (key) => { document.querySelector(`input[name=diff][value=${key}]`).checked = true; };
+    const on = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); fn(); });
+    on('btnResume', () => game.resume());
+    on('btnRestart', () => { const key = pick('redo'); setTitleDiff(key); game.restart(key); });
+    on('btnToTitle', () => game.toTitle());
+    const quit = () => {
+      game.quit();
+      $('bye').hidden = false;
+      $('btnReopen').focus();
+      window.close(); // 스크립트가 연 창에서만 닫힌다. 일반 탭이면 종료 화면이 남는다
+    };
+    on('btnQuit', quit);
+    on('btnOverQuit', quit);
+    on('btnReopen', () => { $('bye').hidden = true; game.reopen(); });
+    // 다른 탭이나 창으로 가면 경기가 저절로 멈춘다.
+    window.addEventListener('blur', () => game.pause());
     ui.onMute(game.audio.muted);
     // 브라우저 자동재생 정책: 사용자 입력 안에서만 오디오를 켤 수 있다.
     for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => game.audio.unlock(), { passive: true });
     document.addEventListener('click', (e) => { if (e.target.closest('button, label')) game.audio.play('ui'); });
     document.addEventListener('visibilitychange', () => { // 다른 탭으로 가면 관중 소리를 멈춘다
-      const { ctx } = game.audio;
-      if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+      if (document.hidden) { game.pause(); game.audio.hold(true); }
+      else if (!game.paused && $('bye').hidden) game.audio.hold(false);
     });
     const radios = document.querySelectorAll('input[name=diff]');
     const sync = () => radios.forEach((r) => { if (r.checked) game.setDifficulty(r.value); });

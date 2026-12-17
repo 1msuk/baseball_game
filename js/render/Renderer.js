@@ -71,6 +71,7 @@
         this.hud.draw(game);
         if (!game.batted && !game.outcome?.brawl) this.hud.reticle(game.batting.aim, batter.clipName === 'swing');
       }
+      if (game.countdown > 0) this.hud.resumeCount(game.countdown);
     }
 
     /** 왼쪽 위에서 드는 늦은 오후 햇빛과 가장자리 감광 */
