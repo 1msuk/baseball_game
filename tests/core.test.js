@@ -600,3 +600,11 @@ test('말싸움: 대사가 순서대로 나오고 끝나면 격투로 넘어가�
   const none = new BB.FightManager(new BB.EnemyAI(), BB.Actors.createFighters()); none.start(D.normal, []);
   assert.equal(none.phase, 'intro');
 });
+
+test('배포: 모든 CSS·JS 주소에 현재 버전이 붙어 있고 파일이 존재한다', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
+  const { version } = require('../package.json'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const links = [...html.matchAll(/(?:href|src)="((?:css|js)\/[^"]+)"/g)].map((m) => m[1].split('?v='));
+  assert.ok(links.length > 20);
+  for (const [file, v] of links) { assert.equal(v, version, file); assert.ok(fs.existsSync(path.join(root, file)), file); }
+});
