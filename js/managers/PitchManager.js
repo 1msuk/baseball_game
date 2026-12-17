@@ -1,0 +1,60 @@
+/**
+ * PitchManager.js - 투구 한 개의 생애주기: 와인드업 → 릴리스 → 비행 → 포구.
+ */
+(function (BB) {
+  'use strict';
+
+  class PitchManager {
+    constructor(pitcher, ai) {
+      this.pitcher = pitcher;
+      this.ai = ai;
+      this.reset();
+    }
+
+    reset() {
+      this.ballInHand = true;
+      this.current = null;
+      this.path = null;
+      this.t = 0;
+      this.ball = null;
+      this.prev = null; // 직전 스텝 위치(연속 충돌 검사용)
+      this.pitcher.angry = false;
+      this.revealed = false; // 구종은 결과가 나온 뒤에만 공개한다
+    }
+
+    /** @param {Function} onRelease 공이 손을 떠나는 순간 한 번 호출 */
+    start(diff, count, onRelease) {
+      this.reset();
+      this.current = this.ai.choosePitch(diff, count);
+      this.pitcher.angry = this.current.intent === 'bean';
+      this.pitcher.play('pitch', {
+        release: () => {
+          // 실제 손 위치에서 출발하므로 모션과 궤적이 이어진다.
+          this.path = new BB.PitchTrajectory(this.current, this.pitcher.sk.armR.hand, diff.timeScale);
+          this.ballInHand = false;
+          this.ball = this.path.at(0);
+          onRelease();
+        },
+      });
+    }
+
+    /** @returns {boolean} 공이 포수 위치까지 도달했으면 true */
+    update(dt) {
+      if (!this.path) return false;
+      this.t += dt;
+      this.prev = this.ball;
+      this.ball = this.path.at(this.t);
+      return this.ball.z <= BB.CONFIG.BALL.endZ;
+    }
+
+    /** 홈플레이트 도착 기준 시간차(초). 음수면 아직 도착 전 */
+    get offset() { return this.path ? this.t - this.path.duration : -Infinity; }
+    get progress() { return this.path ? this.t / this.path.duration : 0; }
+    get inZone() { return this.path ? BB.PitchTrajectory.inZone(this.path.to) : false; }
+    /** 느린 변화구는 피할 시간이 충분했다고 본다. */
+    get avoidable() { return Boolean(this.current) && this.current.kmh <= 133; }
+    finish() { this.revealed = true; }
+  }
+
+  BB.PitchManager = PitchManager;
+})(globalThis.BB = globalThis.BB || {});

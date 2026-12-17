@@ -1,0 +1,161 @@
+/**
+ * AudioManager.js - 모든 소리를 Web Audio API로 실시간 합성한다.
+ * 음원 파일이 없어 file:// 실행과 저작권 문제가 없고, 용량도 늘지 않는다.
+ * 오디오를 쓸 수 없거나 음소거 상태여도 게임은 그대로 진행된다(play는 절대 예외를 던지지 않는다).
+ */
+(function (BB) {
+  'use strict';
+
+  const STORE_KEY = 'baseball-brawl:muted';
+  const MAX_VOICES = 24;
+
+  /**
+   * 효과음 레시피. s.tone: 음정이 있는 소리, s.noise: 필터를 통과한 잡음
+   * 시간은 초, 주파수는 Hz. p.power(0~1)는 타격 세기
+   */
+  const RECIPES = {
+    ui: (s) => s.tone({ type: 'triangle', f0: 520, f1: 780, dur: 0.08, gain: 0.22 }),
+    pitch: (s) => { s.noise({ f0: 700, f1: 2600, q: 1.2, dur: 0.22, gain: 0.3 }); },
+    swing: (s) => s.noise({ f0: 2400, f1: 500, q: 1.6, dur: 0.17, gain: 0.5, attack: 0.04 }),
+    catch: (s) => { s.noise({ type: 'lowpass', f0: 1500, f1: 300, dur: 0.07, gain: 0.7 }); s.tone({ f0: 170, f1: 80, dur: 0.09, gain: 0.4 }); },
+    hit: (s, p) => { // 나무 배트: 짧은 클릭 + 공명음 + 저음
+      const k = 0.45 + 0.55 * (p.power ?? 0.5);
+      s.noise({ type: 'highpass', f0: 2200, f1: 1800, dur: 0.035, gain: 0.8 * k });
+      s.tone({ type: 'triangle', f0: 980 + 260 * k, f1: 620, dur: 0.1, gain: 0.55 * k });
+      s.tone({ f0: 240, f1: 90, dur: 0.16, gain: 0.7 * k });
+    },
+    foul: (s) => { s.tone({ type: 'square', f0: 330, f1: 320, dur: 0.11, gain: 0.12 }); s.tone({ type: 'square', f0: 247, f1: 240, dur: 0.2, gain: 0.12, delay: 0.13 }); },
+    bounce: (s) => s.tone({ f0: 150, f1: 70, dur: 0.07, gain: 0.25 }),
+    wall: (s) => { s.noise({ type: 'lowpass', f0: 700, f1: 160, dur: 0.18, gain: 0.6 }); },
+    strike: (s) => { s.tone({ type: 'square', f0: 392, f1: 388, dur: 0.09, gain: 0.12 }); s.tone({ type: 'square', f0: 523, f1: 520, dur: 0.14, gain: 0.12, delay: 0.09 }); },
+    ball: (s) => s.tone({ type: 'triangle', f0: 440, f1: 430, dur: 0.16, gain: 0.2 }),
+    out: (s) => [392, 330, 262].forEach((f, i) => s.tone({ type: 'triangle', f0: f, f1: f * 0.98, dur: 0.16, gain: 0.22, delay: i * 0.12 })),
+    score: (s) => [523, 659, 784].forEach((f, i) => s.tone({ type: 'square', f0: f, f1: f, dur: 0.13, gain: 0.12, delay: i * 0.08 })),
+    homerun: (s) => { // 팡파르 + 불꽃놀이
+      [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { s.tone({ type: 'square', f0: f, f1: f, dur: i === 5 ? 0.55 : 0.14, gain: 0.13, delay: i * 0.13 }); s.tone({ type: 'triangle', f0: f / 2, f1: f / 2, dur: 0.2, gain: 0.16, delay: i * 0.13 }); });
+      [0.25, 0.7, 1.2].forEach((d) => s.noise({ type: 'lowpass', f0: 2600, f1: 120, dur: 0.5, gain: 0.35, delay: d }));
+    },
+    cheer: (s, p) => { // 여러 대역의 잡음이 부풀었다 가라앉는 함성
+      const k = p.power ?? 0.6, d = 1 + 1.6 * k;
+      s.noise({ f0: 700, f1: 1000, q: 0.7, dur: d, gain: 0.5 * k, attack: d * 0.22 });
+      s.noise({ f0: 1700, f1: 2200, q: 1.1, dur: d * 0.9, gain: 0.24 * k, attack: d * 0.18 });
+      for (let i = 0; i < 4; i++) s.tone({ type: 'sine', f0: 1500 + i * 170, f1: 2300 + i * 120, dur: 0.28, gain: 0.035 * k, delay: 0.15 + i * 0.21 });
+    },
+    aww: (s) => { s.noise({ f0: 620, f1: 300, q: 1.4, dur: 0.9, gain: 0.32, attack: 0.15 }); },
+    hitByPitch: (s) => { s.noise({ type: 'lowpass', f0: 900, f1: 200, dur: 0.1, gain: 0.9 }); s.tone({ f0: 190, f1: 60, dur: 0.2, gain: 0.7 }); s.tone({ type: 'sawtooth', f0: 620, f1: 260, dur: 0.28, gain: 0.1, delay: 0.1 }); },
+    tension: (s) => { s.tone({ type: 'sawtooth', f0: 73, f1: 69, dur: 1.5, gain: 0.22, attack: 0.1 }); s.tone({ type: 'sawtooth', f0: 110, f1: 116, dur: 1.5, gain: 0.14, attack: 0.3 }); [0, 0.42, 0.84].forEach((d) => s.tone({ f0: 95, f1: 45, dur: 0.22, gain: 0.7, delay: d })); },
+    brawl: (s) => { [0, 0.16, 0.32].forEach((d) => { s.tone({ type: 'sine', f0: 1240, f1: 1225, dur: 0.6, gain: 0.2, delay: d }); s.tone({ type: 'sine', f0: 2090, f1: 2070, dur: 0.35, gain: 0.09, delay: d }); }); },
+    punch: (s, p) => { const k = 0.6 + 0.4 * (p.power ?? 0.5); s.noise({ type: 'lowpass', f0: 1700, f1: 240, dur: 0.09, gain: 0.8 * k }); s.tone({ f0: 210 + 70 * k, f1: 55, dur: 0.15, gain: 0.8 * k }); },
+    hurt: (s) => { s.noise({ type: 'lowpass', f0: 1000, f1: 180, dur: 0.11, gain: 0.8 }); s.tone({ type: 'sawtooth', f0: 300, f1: 120, dur: 0.18, gain: 0.16 }); },
+    evade: (s) => s.noise({ f0: 900, f1: 3200, q: 2, dur: 0.14, gain: 0.3 }),
+    warn: (s) => { s.tone({ type: 'square', f0: 880, f1: 880, dur: 0.06, gain: 0.1 }); s.tone({ type: 'square', f0: 880, f1: 880, dur: 0.06, gain: 0.1, delay: 0.1 }); },
+    knockout: (s) => { s.noise({ type: 'lowpass', f0: 2400, f1: 90, dur: 0.6, gain: 0.9 }); s.tone({ f0: 320, f1: 38, dur: 0.7, gain: 0.8 }); },
+    win: (s) => [523, 523, 523, 698, 880, 1047].forEach((f, i) => { const d = [0, 0.12, 0.24, 0.36, 0.54, 0.72][i]; s.tone({ type: 'square', f0: f, f1: f, dur: i === 5 ? 0.7 : 0.15, gain: 0.13, delay: d }); s.tone({ type: 'triangle', f0: f / 2, f1: f / 2, dur: 0.2, gain: 0.18, delay: d }); }),
+    lose: (s) => [392, 370, 349, 262].forEach((f, i) => s.tone({ type: 'triangle', f0: f, f1: f * 0.96, dur: i === 3 ? 0.8 : 0.24, gain: 0.28, delay: i * 0.25 })),
+  };
+
+  class AudioManager {
+    /** @param {() => BaseAudioContext} create 테스트에서 오프라인 컨텍스트를 주입할 수 있다 */
+    constructor(create = () => new (window.AudioContext || window.webkitAudioContext)()) {
+      this._create = create;
+      this.ctx = null;
+      this.voices = 0;
+      this.crowdLevel = 0;
+      this.muted = false;
+      try { this.muted = localStorage.getItem(STORE_KEY) === '1'; } catch { /* 저장소가 막힌 환경 */ }
+    }
+
+    /** 브라우저 정책상 첫 클릭·키 입력 안에서 호출해야 소리가 켜진다. */
+    unlock() {
+      try {
+        if (!this.ctx) this._setup(this._create());
+        if (this.ctx.state === 'suspended' && this.ctx.resume) this.ctx.resume().catch(() => {});
+      } catch (err) {
+        console.warn('[오디오] 사용할 수 없어 무음으로 진행합니다:', err.message);
+        this.ctx = null;
+      }
+    }
+
+    _setup(ctx) {
+      this.ctx = ctx;
+      this.master = ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.8;
+      const limiter = ctx.createDynamicsCompressor(); // 소리가 겹쳐도 깨지지 않게 한다
+      limiter.threshold.value = -14; limiter.ratio.value = 12; limiter.attack.value = 0.002;
+      this.master.connect(limiter).connect(ctx.destination);
+
+      // 잡음 2초를 한 번만 만들어 모든 효과음과 관중 소리가 공유한다.
+      const rnd = BB.M.seeded(77), buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
+      this.buffer = buf;
+      this._startCrowd();
+    }
+
+    _startCrowd() {
+      const { ctx } = this, src = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+      src.buffer = this.buffer; src.loop = true;
+      f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = 0.5;
+      this.crowd = ctx.createGain();
+      this.crowd.gain.value = 0;
+      src.connect(f).connect(this.crowd).connect(this.master);
+      src.start();
+    }
+
+    /** @param {number} level 0(무음)~1(열광). 관중 웅성거림의 크기 */
+    setCrowd(level) {
+      if (!this.ctx || Math.abs(level - this.crowdLevel) < 0.02) return;
+      this.crowdLevel = level;
+      this.crowd.gain.setTargetAtTime(0.02 + level * 0.12, this.ctx.currentTime, 0.4);
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.02);
+      try { localStorage.setItem(STORE_KEY, this.muted ? '1' : '0'); } catch { /* 저장 실패는 무시 */ }
+      return this.muted;
+    }
+
+    play(name, params = {}) {
+      if (!this.ctx || this.muted || this.voices > MAX_VOICES) return;
+      const recipe = RECIPES[name];
+      if (!recipe) { console.warn(`[오디오] 없는 효과음: ${name}`); return; }
+      try { recipe(this, params); } catch (err) { console.warn('[오디오] 재생 실패:', err.message); }
+    }
+
+    /** 공통 음량 곡선: 짧게 올라가고 지수적으로 사라진다. */
+    _envelope(node, src, { dur, gain, delay = 0, attack = 0.004 }) {
+      const t = this.ctx.currentTime + delay, g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + attack);
+      const end = t + Math.max(dur, attack + 0.02);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * 0.06), end);
+      g.gain.linearRampToValueAtTime(0.0001, end + 0.04); // 끝에서 '툭' 끊기는 소리를 막는다
+      node.connect(g).connect(this.master);
+      this.voices++;
+      src.onended = () => { this.voices--; g.disconnect(); };
+      src.start(t);
+      src.stop(end + 0.05);
+    }
+
+    tone({ type = 'sine', f0, f1, dur, ...rest }) {
+      const o = this.ctx.createOscillator(), t = this.ctx.currentTime + (rest.delay || 0);
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      this._envelope(o, o, { dur, ...rest });
+    }
+
+    noise({ type = 'bandpass', f0, f1, q = 0.8, dur, ...rest }) {
+      const n = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), t = this.ctx.currentTime + (rest.delay || 0);
+      n.buffer = this.buffer; n.loop = true;
+      f.type = type; f.Q.value = q;
+      f.frequency.setValueAtTime(f0, t);
+      f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      n.connect(f);
+      this._envelope(f, n, { dur, ...rest, gain: rest.gain * 2.2 }); // 필터를 거치며 줄어든 음량 보정
+    }
+  }
+
+  AudioManager.NAMES = Object.freeze(Object.keys(RECIPES));
+  BB.AudioManager = AudioManager;
+})(globalThis.BB = globalThis.BB || {});

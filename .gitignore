@@ -1,0 +1,20 @@
+# 비밀값: 이 프로젝트는 현재 키를 쓰지 않지만, 이후 Firebase 랭킹 등을 붙일 때를 대비해 미리 차단한다.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+serviceAccount*.json
+firebase-config.local.js
+.firebase/
+firebase-debug.log
+
+# 도구·OS 산출물
+node_modules/
+coverage/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

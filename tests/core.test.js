@@ -1,0 +1,467 @@
+/** 외부 패키지 없이 실행되는 로직 테스트: npm test */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+for (const f of ['config', 'core/math', 'core/StateMachine', 'core/Camera', 'physics/PitchTrajectory', 'physics/BattedBall', 'physics/FieldingPlan', 'characters/clips', 'characters/Actor', 'characters/Actors', 'physics/HitBox', 'managers/EnemyAI', 'managers/BaseballRules', 'managers/PitchManager', 'managers/BattingManager', 'managers/FightManager', 'managers/AudioManager']) {
+  require(`../js/${f}.js`);
+}
+const { BB } = globalThis;
+const { V } = BB.M;
+const S = BB.State;
+const STEP = BB.CONFIG.LOOP.STEP;
+const run = (obj, sec) => { for (let i = 0; i < Math.round(sec / STEP); i++) obj.update(STEP); };
+const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} != ${b}`);
+const newCam = () => new BB.Camera(BB.CONFIG.CAMERA, BB.CONFIG.VIEW);
+
+test('카메라: 투영과 역투영이 서로 역함수다', () => {
+  const cam = newCam(), p = { x: 0.21, y: 0.93, z: 0 };
+  const q = cam.project(p), r = cam.unproject(q.x, q.y, 0);
+  near(r.x, p.x); near(r.y, p.y);
+});
+
+test('카메라: 가까울수록 크게 보인다', () => {
+  const cam = newCam();
+  const size = [18, 12, 6, 0].map((z) => cam.project({ x: 0, y: 1, z }).s);
+  assert.deepEqual(size, [...size].sort((a, b) => a - b));
+});
+
+test('화면 배치: 투수가 존 위쪽, 타자가 존 왼쪽에 있다', () => {
+  const cam = newCam(), { pitcher, batter } = BB.CONFIG.ACTORS, Z = BB.CONFIG.ZONE;
+  const top = cam.project({ x: 0, y: Z.top, z: 0 });
+  assert.ok(cam.project(pitcher).y < top.y);
+  assert.ok(cam.project(batter).x < cam.project({ x: -Z.halfW, y: 0, z: 0 }).x);
+});
+
+test('상태 머신: 허용되지 않은 전환을 거부한다', () => {
+  const sm = new BB.StateMachine(S.TITLE, BB.TRANSITIONS);
+  assert.equal(sm.go(S.FIGHT), false);
+  assert.equal(sm.go(S.READY), true);
+  assert.equal(sm.go(S.READY), false);
+});
+
+test('상태 머신: 상태를 벗어나면 예약 작업이 폐기된다', () => {
+  const sm = new BB.StateMachine(S.READY, BB.TRANSITIONS);
+  let n = 0;
+  sm.after(0.5, () => n++);
+  sm.go(S.PITCHING);
+  run(sm, 2);
+  assert.equal(n, 0);
+});
+
+test('투구: 릴리스는 한 번만 발생하고 대기 동작으로 복귀한다', () => {
+  const p = BB.Actors.createPitcher(), pm = new BB.PitchManager(p, new BB.EnemyAI(BB.M.seeded(1)));
+  let n = 0;
+  pm.start(BB.CONFIG.DIFFICULTY.normal, undefined, () => n++);
+  run(p, 1); assert.equal(n, 0); assert.equal(pm.ballInHand, true);
+  run(p, 4); assert.equal(n, 1); assert.equal(pm.ballInHand, false);
+  assert.equal(p.clipName, 'pitchIdle');
+});
+
+test('스윙: 진행 중 연타는 무시되고 컨택 이벤트는 한 번이다', () => {
+  const b = BB.Actors.createBatter(), bm = new BB.BattingManager(b, newCam());
+  let n = 0;
+  assert.equal(bm.swing(() => n++), true);
+  run(b, 0.1);
+  assert.equal(bm.swing(() => n++), false);
+  run(b, 2);
+  assert.equal(n, 1);
+  assert.equal(bm.swing(), false, '투구당 스윙은 한 번');
+  bm.reset();
+  assert.equal(bm.swing(), true);
+});
+
+test('릭: 모든 동작에서 팔다리 길이가 유지되고 NaN이 없다', () => {
+  const B = BB.BODY;
+  for (const [actor, clip] of [[BB.Actors.createBatter(), 'swing'], [BB.Actors.createPitcher(), 'pitch']]) {
+    actor.play(clip);
+    for (let i = 0; i < 300; i++) {
+      actor.update(STEP);
+      const { sk } = actor;
+      for (const l of [sk.legL, sk.legR]) near(V.len(V.sub(l.hip, l.knee)), B.thigh * sk.k, 1e-3);
+      for (const a of [sk.armL, sk.armR]) near(V.len(V.sub(a.elbow, a.hand)), B.fore * sk.k, 1e-3);
+      assert.ok(Number.isFinite(sk.head.x + sk.head.y + sk.head.z));
+    }
+  }
+});
+
+test('스윙: 컨택 순간 배럴이 조준점 근처를 지난다', () => {
+  const Z = BB.CONFIG.ZONE;
+  for (const y of [Z.bottom, 0.8, Z.top]) for (const x of [-0.2, 0, 0.25]) {
+    const b = BB.Actors.createBatter();
+    let d = Infinity;
+    b.aim = { x, y, z: 0 };
+    b.play('swing', { contact: () => {
+      for (let r = 0.45; r <= 0.95; r += 0.02) {
+        const q = V.add(b.sk.bat.grip, V.mul(b.sk.bat.dir, r));
+        d = Math.min(d, Math.hypot(q.x - x, q.y - y));
+      }
+    } });
+    run(b, 0.3);
+    assert.ok(d < 0.1, `조준(${x}, ${y}) 배럴 거리 ${d.toFixed(3)}m`);
+  }
+});
+
+const D = BB.CONFIG.DIFFICULTY;
+const release = { x: -0.4, y: 2.3, z: 16.6 };
+
+test('투구: 모든 구종이 목표 지점을 정확히 통과하고 궤적은 서로 다르다', () => {
+  const mids = Object.keys(BB.PITCH_TYPES).map((type) => {
+    const t = new BB.PitchTrajectory({ type, kmh: 140, target: { x: 0.1, y: 0.7 } }, release, 0.5);
+    const end = t.at(t.duration), start = t.at(0), m = t.at(t.duration / 2);
+    near(end.x, 0.1); near(end.y, 0.7); near(end.z, 0);
+    near(start.x, release.x); near(start.y, release.y);
+    return `${m.x.toFixed(2)},${m.y.toFixed(2)}`;
+  });
+  assert.equal(new Set(mids).size, 5);
+});
+
+test('투수 AI: 난이도가 오르면 구속, 변화구 비율, 볼 비율이 모두 오른다', () => {
+  const stat = (k) => {
+    const ai = new BB.EnemyAI(BB.M.seeded(11)), N = 4000, types = new Set(), courses = new Set();
+    let brk = 0, out = 0, time = 0;
+    for (let i = 0; i < N; i++) {
+      const p = ai.choosePitch(D[k]);
+      types.add(p.type); courses.add(p.course);
+      if (!p.type.endsWith('seam')) brk++;
+      if (!BB.PitchTrajectory.inZone(p.target)) out++;
+      time += new BB.PitchTrajectory(p, release, D[k].timeScale).duration;
+      if (p.course !== 'body') assert.ok(p.target.x > -0.6);
+    }
+    assert.equal(types.size, 5); assert.equal(courses.size, 6);
+    return { brk: brk / N, out: out / N, time: time / N };
+  };
+  const [e, n, h] = ['easy', 'normal', 'hard'].map(stat);
+  assert.ok(e.brk < n.brk && n.brk < h.brk);
+  assert.ok(e.out < n.out && n.out < h.out);
+  assert.ok(e.time > n.time && n.time > h.time);
+});
+
+const judge = (dt, ax, ay, d = D.normal, seed = 3) => new BB.BattingManager(BB.Actors.createBatter(), newCam(), BB.M.seeded(seed)).judge(dt, { x: ax, y: ay }, { x: 0, y: 0.8 }, d);
+
+test('타격: 타이밍이나 조준이 허용 범위를 벗어나면 헛스윙이다', () => {
+  assert.equal(judge(0, 0, 0.8).grade, 'perfect');
+  assert.equal(judge(0.08, 0, 0.8).contact, false);
+  assert.equal(judge(-0.08, 0, 0.8).contact, false);
+  assert.equal(judge(0, 0.3, 0.8).contact, false);
+});
+
+test('타격: 빠르면 좌측, 늦으면 우측, 공 아래를 치면 높이 뜬다', () => {
+  assert.ok(judge(-0.04, 0, 0.8).hit.spray < -15);
+  assert.ok(judge(0.04, 0, 0.8).hit.spray > 15);
+  assert.ok(judge(0, 0, 0.7).hit.launch > judge(0, 0, 0.9).hit.launch + 20);
+  assert.ok(judge(0, 0, 0.8).hit.speed > judge(0.045, 0, 0.8).hit.speed + 5);
+});
+
+test('타구: 물리 결과가 호출 주기와 무관하다', () => {
+  const sim = (dt) => {
+    const b = new BB.BattedBall({ x: 0, y: 0.8, z: 0 }, { speed: 40, launch: 25, spray: 12 });
+    for (let i = 0; i < Math.round(6 / dt); i++) b.update(dt);
+    return b;
+  };
+  const a = sim(1 / 30), b = sim(1 / 120);
+  near(a.landing.x, b.landing.x, 1e-6); near(a.landing.z, b.landing.z, 1e-6);
+});
+
+test('타구: 홈런, 담장 직격, 파울을 구분한다', () => {
+  const p = (speed, launch, spray) => BB.BattedBall.predict({ x: 0, y: 0.8, z: 0 }, { speed, launch, spray });
+  assert.equal(p(50, 30, 0).homeRun, true);
+  assert.equal(p(30, 30, 0).homeRun, false);
+  assert.equal(p(50, 30, 60).homeRun, false);
+  assert.equal(p(35, 20, 60).fair, false);
+  assert.equal(p(35, 20, 30).fair, true);
+});
+
+// ───────── 순서 3: 규칙 ─────────
+const rulesWith = (o = {}) => Object.assign(new BB.BaseballRules(), o);
+
+test('규칙: 스트라이크 3개는 삼진, 볼 4개는 볼넷이고 카운트가 초기화된다', () => {
+  const r = rulesWith();
+  assert.equal(r.pitch('called').event, 'strike');
+  assert.equal(r.pitch('swinging').event, 'strike');
+  assert.equal(r.pitch('called').event, 'strikeout');
+  assert.deepEqual([r.outs, r.strikes, r.balls], [1, 0, 0]);
+  for (let i = 0; i < 3; i++) assert.equal(r.pitch('ball').event, 'ball');
+  assert.equal(r.pitch('ball').event, 'walk');
+  assert.deepEqual([r.bases, r.balls, r.outs], [[true, false, false], 0, 1]);
+});
+
+test('규칙: 파울은 2스트라이크까지만 스트라이크를 늘린다', () => {
+  const r = rulesWith();
+  for (let i = 0; i < 6; i++) r.pitch('foul');
+  assert.deepEqual([r.strikes, r.outs], [2, 0]);
+});
+
+test('규칙: 볼넷은 밀려나는 주자만 진루시킨다', () => {
+  const walk = (bases) => { const r = rulesWith({ bases, balls: 3 }); const { runs } = r.pitch('ball'); return [r.bases, runs]; };
+  assert.deepEqual(walk([false, true, false]), [[true, true, false], 0]);
+  assert.deepEqual(walk([false, false, true]), [[true, false, true], 0]);
+  assert.deepEqual(walk([true, false, true]), [[true, true, true], 0]);
+  assert.deepEqual(walk([true, true, true]), [[true, true, true], 1]);
+});
+
+test('규칙: 만루 홈런은 4점이고 루가 비워진다', () => {
+  const r = rulesWith({ bases: [true, true, true] });
+  assert.equal(r.applyPlay({ hit: 4, moves: [0, 1, 2, 3].map((from) => ({ from, to: 4 })) }), 4);
+  assert.deepEqual([r.bases, r.score.home, r.stats.homeRuns], [[false, false, false], 4, 1]);
+});
+
+test('규칙: 포스아웃으로 이닝이 끝나면 득점은 무효다', () => {
+  const r = rulesWith({ outs: 2, bases: [true, true, true] });
+  assert.equal(r.applyPlay({ moves: [{ from: 3, to: 4 }, { from: 2, to: 3 }, { from: 1, to: 2, out: true }, { from: 0, to: 1 }] }), 0);
+  assert.equal(r.inningOver, true);
+  assert.throws(() => r.pitch('ball'));
+});
+
+test('규칙: 끝내기, 말 공격 생략, 연장, 무승부', () => {
+  const walkOff = rulesWith({ inning: 3, score: { away: 1, home: 1 }, bases: [false, true, true] });
+  assert.equal(walkOff.applyPlay({ hit: 1, moves: [{ from: 3, to: 4 }, { from: 2, to: 4 }, { from: 0, to: 1 }] }), 1);
+  assert.equal(walkOff.over, true);
+  const skip = rulesWith({ inning: 3, score: { away: 0, home: 2 } });
+  skip.playTop(1);
+  assert.equal(skip.over, true); assert.equal(skip.result, 'win');
+  const tie = rulesWith({ inning: 3, outs: 3 });
+  assert.equal(tie.endBottom(), false); assert.equal(tie.inning, 4);
+  Object.assign(tie, { inning: 5, outs: 3 });
+  assert.equal(tie.endBottom(), true); assert.equal(tie.result, 'draw');
+});
+
+const crew = [...BB.Actors.createFielders().map((a) => a.field), BB.PITCHER_FIELD];
+const field = (speed, launch, spray, bases = [false, false, false], outs = 0) =>
+  BB.Fielding.plan({ x: 0, y: 0.8, z: 0.2 }, { speed, launch, spray }, crew, bases, outs);
+
+test('수비: 타구 성질에 따라 홈런, 뜬공, 땅볼, 안타, 파울이 나온다', () => {
+  assert.equal(field(50, 30, 0).type, 'homer');
+  assert.equal(field(34, 40, 0).type, 'fly');
+  assert.equal(field(28, -8, -14).type, 'groundOut');
+  assert.equal(field(30, 14, 0).type, 'hit');
+  assert.equal(field(35, 15, 65).type, 'foul');
+});
+
+test('수비: 1루 주자가 있으면 병살, 2사면 포스아웃 하나로 끝난다', () => {
+  assert.equal(field(40, -4, -14, [true, false, false], 0).type, 'doublePlay');
+  const two = field(40, -4, -14, [true, false, false], 2);
+  assert.equal(two.type, 'forceOut');
+  assert.equal(two.moves.filter((m) => m.out).length, 1);
+});
+
+test('수비: 깊은 외야 플라이는 2사 전에만 희생플라이가 된다', () => {
+  const deep = (outs) => field(40, 42, 0, [false, false, true], outs);
+  assert.equal(deep(0).sacrifice, true);
+  assert.notEqual(deep(2).sacrifice, true);
+});
+
+test('수비+규칙: 무작위 타구 6000개에서 주자 중복·추월·소실이 없다', () => {
+  const rnd = BB.M.seeded(99), seen = new Set();
+  for (let i = 0; i < 6000; i++) {
+    const bases = [rnd() < 0.5, rnd() < 0.4, rnd() < 0.3], outs = Math.floor(rnd() * 3);
+    const p = field(16 + rnd() * 36, -25 + rnd() * 85, -75 + rnd() * 150, bases, outs);
+    seen.add(p.type + (p.hit || ''));
+    if (p.type === 'foul') continue;
+    const before = bases.filter(Boolean).length + 1, r = rulesWith({ bases, outs });
+    const runs = r.applyPlay(p), out = p.moves.filter((m) => m.out).length;
+    const home = p.moves.filter((m) => !m.out && m.to === 4).length;
+    assert.equal(r.bases.filter(Boolean).length + out + home, before);
+    assert.ok(runs === home || (r.inningOver && runs === 0));
+    assert.ok(r.outs <= 3);
+    const order = [...p.moves].filter((m) => !m.out).sort((a, b) => b.from - a.from);
+    for (let k = 1; k < order.length; k++) assert.ok(order[k].to < order[k - 1].to || order[k - 1].to === 4);
+  }
+  for (const t of ['homer4', 'fly', 'groundOut', 'doublePlay', 'forceOut', 'hit1', 'hit2', 'hit3']) assert.ok(seen.has(t), `${t} 미발생`);
+});
+
+// ───────── 순서 4: 사구 ─────────
+const call = (o, r = rulesWith()) => r.hitByPitch({ swung: false, inZone: false, attempted: false, avoidable: false, ...o });
+
+test('사구: 피할 수 없었거나 피하려 했다면 1루로 나간다', () => {
+  for (const o of [{}, { attempted: true, avoidable: true }]) {
+    const r = rulesWith({ balls: 2, strikes: 1 }), c = call(o, r);
+    assert.deepEqual([c.event, c.awarded, r.bases[0], r.balls, r.strikes], ['hitByPitch', true, true, 0, 0]);
+  }
+  assert.equal(call({}, rulesWith({ bases: [true, true, true] })).runs, 1);
+});
+
+test('사구 예외: 스윙, 존 안, 회피하지 않음은 출루가 아니라 볼/스트라이크다', () => {
+  assert.deepEqual([call({ swung: true }).event, call({ swung: true }).awarded], ['strike', false]);
+  assert.equal(call({ swung: true }, rulesWith({ strikes: 2 })).event, 'strikeout');
+  assert.equal(call({ inZone: true }).event, 'strike');
+  assert.equal(call({ avoidable: true }).event, 'ball');
+  assert.equal(call({ avoidable: true }, rulesWith({ balls: 3 })).event, 'walk');
+});
+
+/** 투구 하나를 실제 타자 골격에 던져 충돌을 확인한다. */
+const throwAt = (pitch, diff, { dodgeAt = null, warm = 0 } = {}) => {
+  const b = BB.Actors.createBatter(), path = new BB.PitchTrajectory(pitch, release, diff.timeScale);
+  run(b, warm);
+  let prev = path.at(0), dodged = false;
+  for (let t = STEP; prev.z > BB.CONFIG.BALL.endZ; t += STEP) {
+    if (dodgeAt !== null && !dodged && t >= path.duration - dodgeAt) { b.play('dodge'); dodged = true; }
+    b.update(STEP);
+    const p = path.at(t), hit = BB.HitBox.test(prev, p, b.sk);
+    if (hit) return hit.part;
+    prev = p;
+  }
+  return null;
+};
+
+test('충돌: 정상 투구는 맞지 않고, 고의 투구는 가만히 있으면 반드시 맞는다', () => {
+  for (const k of Object.keys(D)) {
+    const ai = new BB.EnemyAI(BB.M.seeded(5));
+    for (let i = 0; i < 400; i++) {
+      const p = ai.choosePitch({ ...D[k], bean: 0, wild: 0 });
+      assert.equal(throwAt(p, D[k], { warm: (i % 9) * 0.21 }), null, JSON.stringify(p));
+    }
+    for (let i = 0; i < 60; i++) {
+      const p = ai.choosePitch({ ...D[k], bean: 1 });
+      assert.equal(p.intent, 'bean');
+      assert.ok(p.kmh > 133, '고의 투구는 피하기 어려운 빠른 공이다');
+      const part = throwAt(p, D[k], { warm: (i % 9) * 0.21 });
+      assert.ok(part && part !== '머리', `${part} ${JSON.stringify(p.target)}`);
+    }
+  }
+});
+
+test('회피: 제때 피하면 고의 투구도 맞지 않고, 늦으면 맞는다', () => {
+  for (const k of Object.keys(D)) {
+    const ai = new BB.EnemyAI(BB.M.seeded(8));
+    for (let i = 0; i < 60; i++) {
+      const p = ai.choosePitch({ ...D[k], bean: 1 });
+      assert.equal(throwAt(p, D[k], { dodgeAt: 0.22 }), null, JSON.stringify(p.target));
+      assert.ok(throwAt(p, D[k], { dodgeAt: 0.02 }));
+    }
+  }
+});
+
+test('투수 AI: 고의 비율은 난이도와 긴장도에 따라 오르고 제구 실수와 구분된다', () => {
+  const rate = (k, tension) => { const ai = new BB.EnemyAI(); ai.tension = tension; return ai.beanRate(D[k], {}); };
+  assert.ok(rate('easy', 0) < rate('normal', 0) && rate('normal', 0) < rate('hard', 0));
+  assert.ok(rate('normal', 1) > rate('normal', 0) * 3);
+  const ai = new BB.EnemyAI(BB.M.seeded(2)), n = { bean: 0, wild: 0 };
+  for (let i = 0; i < 8000; i++) { const p = ai.choosePitch(D.normal); if (p.course === 'body') n[p.intent === 'bean' ? 'bean' : 'wild']++; }
+  assert.ok(n.bean > 150 && n.wild > 80, JSON.stringify(n));
+});
+
+// ───────── 순서 5: 격투 ─────────
+const newFight = (k = 'normal', seed = 4) => {
+  const ai = new BB.EnemyAI(BB.M.seeded(seed)), f = new BB.FightManager(ai, BB.Actors.createFighters());
+  f.start(D[k]);
+  run(f, BB.Fight.TIMING.intro + 0.05);
+  assert.equal(f.phase, 'fight');
+  return f;
+};
+const spin = (f, sec) => { const out = []; for (let i = 0; i < Math.round(sec / STEP); i++) out.push(...f.update(STEP)); return out; };
+const calm = (f) => { f.think = 99; f.ai.willEvade = () => false; return f; };
+
+test('격투: 부위별 피해와 쿨타임이 다르고 상대가 넉백된다', () => {
+  const loss = (r) => {
+    const f = calm(newFight()); spin(f, 0.6);
+    const x = f.enemy.x;
+    assert.equal(f.attack(r), true);
+    assert.equal(f.attack(r), false, '쿨타임 중 연타 불가');
+    spin(f, 0.25);
+    assert.ok(f.enemy.x > x + 0.05);
+    return 100 - f.enemy.hp;
+  };
+  const [h, c, b] = ['head', 'chest', 'belly'].map(loss);
+  assert.ok(h > b && b >= c && c > 0);
+});
+
+test('격투: 부위 밖을 클릭하거나 상대가 자리를 벗어나면 빗나간다', () => {
+  const f = calm(newFight());
+  f.attack(null);
+  assert.ok(spin(f, 0.3).some((e) => e.type === 'whiff'));
+  spin(f, 1);
+  f.probe = () => false;
+  f.attack('head');
+  assert.ok(spin(f, 0.3).some((e) => e.type === 'whiff'));
+  assert.equal(f.enemy.hp, 100);
+});
+
+test('격투: 제때 피하면 피해가 없고 빈틈에 카운터가 들어간다', () => {
+  const attack = (f) => { f.think = 0; let n = 0; while (!f.enemy.act && n++ < 600) f.update(STEP); f.think = 99; return f.enemy.act.wind + 0.14; };
+  const hit = calm(newFight()); spin(hit, attack(hit) + 0.05);
+  assert.ok(hit.player.hp < 100);
+  const f = calm(newFight()), w = attack(f);
+  spin(f, w - 0.15); assert.equal(f.dodge(), true); assert.equal(f.dodge(), false);
+  assert.ok(spin(f, 0.2).some((e) => e.type === 'dodged'));
+  assert.equal(f.player.hp, 100);
+  spin(f, 0.25); assert.equal(f.attack('chest'), true);
+  assert.ok(spin(f, 0.2).some((e) => e.type === 'hit' && e.counter));
+});
+
+test('격투: 체력이 0이 되면 쓰러지고 승자가 정해지며 이후 입력은 무시된다', () => {
+  const f = calm(newFight());
+  f.enemy.hp = 1; f.attack('belly');
+  const ev = spin(f, 0.2);
+  assert.ok(ev.some((e) => e.ko));
+  assert.equal(f.phase, 'ko'); assert.equal(f.winner, f.player); assert.equal(f.enemy.actor.clipName, 'knockout');
+  assert.equal(f.attack('head'), false); assert.equal(f.dodge(), false);
+  assert.equal(spin(f, 4).filter((e) => e.type === 'done').length, 1);
+});
+
+test('격투 AI: 같은 부위만 노리면 회피율이 크게 오르고, 섞으면 낮게 유지된다', () => {
+  for (const k of Object.keys(D)) {
+    const ai = new BB.EnemyAI(); ai.startFight();
+    const base = ai.evadeChance('head', D[k]);
+    for (let i = 0; i < 6; i++) ai.notePlayerAttack('head');
+    const spam = ai.evadeChance('head', D[k]);
+    assert.ok(spam > base + 0.4, `${k} ${base} ${spam}`);
+    assert.ok(ai.evadeChance('belly', D[k]) < base + 0.05);
+    ai.startFight();
+    for (let i = 0; i < 6; i++) ai.notePlayerAttack(['head', 'chest', 'belly'][i % 3]);
+    assert.ok(ai.evadeChance('head', D[k]) < spam / 2);
+  }
+});
+
+test('격투 AI: 난이도가 오르면 빨라지고, 성급한 회피에는 엇박자로 대응한다', () => {
+  assert.ok(D.easy.fight.windup > D.normal.fight.windup && D.normal.fight.windup > D.hard.fight.windup);
+  const feints = (early) => {
+    const ai = new BB.EnemyAI(BB.M.seeded(6)); ai.startFight();
+    for (let i = 0; i < 6; i++) ai.notePlayerDodge(early);
+    let n = 0; for (let i = 0; i < 500; i++) if (ai.decideFight(D.hard, { enemyHp: 80, playerHp: 80 }).feint) n++;
+    return n;
+  };
+  assert.equal(feints(0.1), 0);
+  assert.ok(feints(0.5) > 200);
+});
+
+test('격투: 화면에 보이는 부위와 판정 부위가 일치한다', () => {
+  const cam = newCam(), { enemy } = BB.Actors.createFighters();
+  for (const r of ['head', 'chest', 'belly']) {
+    assert.equal(BB.Fight.regionAt(cam, enemy.sk, cam.project(BB.Fight.regionCenter(enemy.sk, r))), r);
+  }
+  assert.equal(BB.Fight.regionAt(cam, enemy.sk, { x: 40, y: 40 }), null);
+});
+
+// ───────── 순서 6: 사운드와 자세 ─────────
+test('타자 대기 동작: 몸이 움직여도 팔·손·배트의 상대 위치는 고정된다', () => {
+  const b = BB.Actors.createBatter(), rel = () => ['hand', 'elbow'].flatMap((j) => [b.sk.armL[j], b.sk.armR[j]].map((p) => V.sub(p, b.sk.chest)));
+  const first = rel(), dir = { ...b.sk.bat.dir };
+  let sway = 0;
+  for (let i = 0; i < 1200; i++) {
+    b.update(STEP);
+    rel().forEach((p, k) => assert.ok(V.len(V.sub(p, first[k])) < 1e-6));
+    assert.ok(V.len(V.sub(b.sk.bat.dir, dir)) < 1e-9);
+    sway = Math.max(sway, Math.abs(b.pose.hipX - BB.CLIPS.batIdle.keys[0].pose.hipX));
+  }
+  assert.ok(sway > 0.01, '몸은 계속 움직인다');
+});
+
+test('사운드: 오디오를 쓸 수 없어도 예외 없이 무음으로 진행한다', () => {
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const a = new BB.AudioManager(() => { throw new Error('no audio'); });
+    a.unlock(); a.setCrowd(1);
+    for (const n of BB.AudioManager.NAMES) a.play(n);
+    assert.equal(a.ctx, null);
+    assert.equal(a.toggleMute(), true); assert.equal(a.toggleMute(), false);
+  } finally { console.warn = warn; }
+});
+
+test('사운드: 코드에서 부르는 효과음이 모두 존재한다', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const src = ['managers/GameManager.js', 'main.js'].map((f) => fs.readFileSync(path.join(__dirname, '../js', f), 'utf8')).join('\n');
+  const used = [...src.matchAll(/audio\.play\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'([a-zA-Z]+)'/g)].map((x) => x[1]));
+  assert.ok(used.length > 20);
+  for (const n of new Set(used)) assert.ok(BB.AudioManager.NAMES.includes(n), n);
+});
