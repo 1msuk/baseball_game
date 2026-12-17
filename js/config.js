@@ -33,7 +33,7 @@
 
   /** 팀 이름과 대표색. 이름을 바꾸려면 여기만 고치면 된다. */
   BB.TEAMS = Object.freeze({
-    home: Object.freeze({ name: '삼성라이온즈', color: '#1f5fc4' }),
+    home: Object.freeze({ name: '삼성 라이온즈', color: '#1f5fc4' }),
     away: Object.freeze({ name: '신세계', color: '#cf2637' }),
   });
 

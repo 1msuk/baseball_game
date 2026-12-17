@@ -17,6 +17,7 @@
       this.path = null;
       this.t = 0;
       this.ball = null;
+      this.caught = false; // 포수 미트에 들어갔는지
       this.prev = null; // 직전 스텝 위치(연속 충돌 검사용)
       this.pitcher.angry = false;
       this.revealed = false; // 구종은 결과가 나온 뒤에만 공개한다

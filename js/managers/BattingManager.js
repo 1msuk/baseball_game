@@ -17,10 +17,11 @@
       this.swung = false;
       this.dodged = false;
       this.bunting = false;
+      this.closed = false; // 공이 이미 지나갔으면 더 이상 스윙·회피를 받지 않는다
       this.last = null; // 마지막 스윙 판정(HUD 피드백용)
     }
 
-    reset() { this.swung = false; this.dodged = false; this.bunting = false; this.last = null; }
+    reset() { this.swung = false; this.dodged = false; this.bunting = false; this.closed = false; this.last = null; }
 
     update(pointer) {
       this.aim = this.camera.unproject(pointer.x, pointer.y, 0);
@@ -29,7 +30,7 @@
 
     /** 번트 자세를 잡거나 푼다. 이미 스윙했거나 피한 공에는 잡을 수 없다. */
     setBunt(on) {
-      const want = on && !this.swung && !this.dodged && this.batter.clipName !== 'swing';
+      const want = on && !this.closed && !this.swung && !this.dodged && this.batter.clipName !== 'swing';
       if (want === this.bunting) return;
       this.bunting = want;
       if (want) { this.batter.aim = { ...this.aim }; this.batter.play('bunt'); }
@@ -38,7 +39,7 @@
 
     /** @returns {boolean} 이미 스윙 중이거나 이번 투구에 스윙했다면 false */
     swing(onContact) {
-      if (this.swung || this.dodged || this.batter.clipName === 'swing') return false;
+      if (this.closed || this.swung || this.dodged || this.batter.clipName === 'swing') return false;
       this.swung = true;
       this.bunting = false;
       this.batter.aim = { ...this.aim };
@@ -48,7 +49,7 @@
 
     /** 몸을 뒤로 빼 공을 피한다. 피하면 이번 투구에는 스윙할 수 없다. */
     dodge() {
-      if (this.swung || this.dodged) return false;
+      if (this.closed || this.swung || this.dodged) return false;
       this.dodged = true;
       this.bunting = false;
       this.batter.play('dodge');

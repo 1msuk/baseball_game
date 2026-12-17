@@ -17,6 +17,7 @@
 
       this.touch = false;    // 마지막 입력이 터치였는지
       this.absolute = false; // 터치한 지점을 바로 가리킬지(격투), 밀어서 조준할지(타석)
+      this.rotated = false;  // 세로로 든 휴대폰에서 화면을 90도 눕혀 그리는 중인지
       this._drag = null;
 
       canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') this._move(e); }, opt);
@@ -60,10 +61,12 @@
       document.addEventListener('pointermove', (e) => {
         const d = this._drag;
         if (!d || e.pointerId !== d.id) return;
-        const { width } = this.canvas.getBoundingClientRect();
-        const k = (this.view.W / (width || this.view.W)) * 1.1, { clamp } = BB.M;
-        this.pointer.x = clamp(this.pointer.x + (e.clientX - d.x) * k, 0, this.view.W);
-        this.pointer.y = clamp(this.pointer.y + (e.clientY - d.y) * k, 0, this.view.H);
+        const k = (this.view.W / (this.canvas.clientWidth || this.view.W)) * 1.1, { clamp } = BB.M;
+        const mx = e.clientX - d.x, my = e.clientY - d.y;
+        // 화면이 시계 방향으로 90도 누워 있으면 손가락의 아래쪽이 게임의 오른쪽이다.
+        const [gx, gy] = this.rotated ? [my, -mx] : [mx, my];
+        this.pointer.x = clamp(this.pointer.x + gx * k, 0, this.view.W);
+        this.pointer.y = clamp(this.pointer.y + gy * k, 0, this.view.H);
         this.pointer.inside = true;
         d.x = e.clientX; d.y = e.clientY;
       }, opt);
@@ -76,8 +79,10 @@
     _move(e) {
       const r = this.canvas.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      this.pointer.x = ((e.clientX - r.left) / r.width) * this.view.W;
-      this.pointer.y = ((e.clientY - r.top) / r.height) * this.view.H;
+      const u = this.rotated ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+      const v = this.rotated ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height;
+      this.pointer.x = u * this.view.W;
+      this.pointer.y = v * this.view.H;
       this.pointer.inside = true;
     }
 

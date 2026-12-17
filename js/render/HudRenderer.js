@@ -44,7 +44,7 @@
         const yy = y + 8 + i * 35;
         ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x + 8, yy, 176, 31, 5); ctx.fill();
         if (batting) { ctx.fillStyle = GOLD; ctx.beginPath(); ctx.moveTo(x + 17, yy + 9); ctx.lineTo(x + 26, yy + 15.5); ctx.lineTo(x + 17, yy + 22); ctx.fill(); }
-        this._text(name, x + 34, yy + 17, 20, '#fff');
+        this._text(name, x + 34, yy + 17, 20, '#fff', 'left', 116);
         this._text(String(score), x + 168, yy + 17, 25, '#fff', 'center');
       };
       row(0, BB.TEAMS.away.name, BB.TEAMS.away.color, r.score.away, r.top);

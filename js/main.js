@@ -58,7 +58,24 @@
     press('btnBunt', 'bunt');
     press('btnDodge', 'secondary');
     // 터치 기기에서는 큰 버튼 배치로 바꾼다. 마우스를 쓰면 원래 배치로 돌아온다.
-    const setTouch = (on) => { game.input.touch = on; document.documentElement.classList.toggle('touch', on); };
+    const root = document.documentElement;
+    /**
+     * 화면 배치. 터치 기기를 세로로 들면 게임 전체를 90도 눕혀 항상 가로로 플레이하게 한다.
+     * 기기의 회전 잠금이나 브라우저 종류와 무관하게 동작하고, 실제로 가로로 돌리면 원래대로 돌아온다.
+     */
+    const layout = () => {
+      const w = window.innerWidth, h = window.innerHeight, rot = game.input.touch && h > w;
+      const W = rot ? h : w, H = rot ? w : h;
+      root.style.setProperty('--c', `${Math.min(W / 100, (H * 16) / 900)}px`);
+      root.style.setProperty('--W', `${W}px`);
+      root.style.setProperty('--H', `${H}px`);
+      root.classList.toggle('rot', rot);
+      root.classList.toggle('compact', H <= 500);
+      root.classList.toggle('narrow', !game.input.touch && W <= 760);
+      game.input.rotated = rot;
+    };
+    const setTouch = (on) => { game.input.touch = on; root.classList.toggle('touch', on); layout(); };
+    window.addEventListener('resize', layout);
     setTouch(window.matchMedia('(pointer: coarse)').matches);
     window.addEventListener('pointerdown', (e) => setTouch(e.pointerType === 'touch'), true);
     bind('btnAgain', 'start');

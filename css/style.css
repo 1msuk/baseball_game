@@ -8,7 +8,7 @@ body {
   font: 16px/1.5 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 [hidden] { display: none !important; }
-#stage { position: relative; width: min(100vw, calc(100dvh * 16 / 9)); aspect-ratio: 16 / 9; }
+#stage { position: relative; width: calc(var(--c) * 100); aspect-ratio: 16 / 9; }
 #game { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 
 #title { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; padding: 11% 5% 0; gap: calc(var(--c) * 1.2); pointer-events: none; }
@@ -51,7 +51,8 @@ button:disabled { opacity: .55; cursor: default; }
 button:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
 
 #controls { position: absolute; right: 2%; bottom: 3.5%; display: flex; gap: 10px; }
-#btnMute { position: absolute; left: 2%; bottom: 3.5%; }
+#btnMute, #btnBunt { position: absolute; left: 2%; bottom: 3.5%; }
+#btnBunt { bottom: calc(3.5% + 56px); } /* 소리 버튼 바로 위 */
 #title p b { color: var(--gold); }
 .panel {
   position: absolute; right: 5%; top: 50%; transform: translateY(-50%); width: min(46%, 520px); padding: calc(var(--c) * 2.2) calc(var(--c) * 2.6);
@@ -93,25 +94,24 @@ kbd { margin-left: .4em; font: inherit; opacity: .6; }
 #error { position: absolute; inset: auto 5% 5%; margin: 0; padding: 12px 16px; background: var(--cream); border: 3px solid var(--red); border-radius: 10px; }
 
 /* 좁은 화면에서는 버튼을 무대 아래로 내려 타석을 가리지 않는다. */
-@media (max-width: 760px) {
-  #title h1 { position: absolute; right: 5%; bottom: 8%; }
-  body { place-items: start center; padding-top: 68px; }
-  #menu { position: absolute; left: 12px; right: 12px; top: calc(100% + 14px); align-items: stretch; gap: 10px; }
-  #menu .diff, #menu .switch { justify-content: center; } #menu .go > * { flex: 1; }
-  #title p { max-width: none; text-align: center; }
-  .sheet .cols { grid-template-columns: minmax(0, 1fr); }
-  #controls { top: calc(100% + 14px); bottom: auto; left: 12px; right: 12px; flex-wrap: wrap; justify-content: center; }
-  #btnMute { bottom: calc(100% + 12px); left: 12px; }
-  .panel { inset: auto 12px auto 12px; top: calc(100% + 12px); transform: none; width: auto; padding: 16px; }
-  .panel h2 { font-size: 34px; }
-  kbd { display: none; }
-}
-
+.narrow #title h1 { position: absolute; right: 5%; bottom: 8%; }
+.narrow body { place-items: start center; padding-top: 68px; }
+.narrow #menu { position: absolute; left: 12px; right: 12px; top: calc(100% + 14px); align-items: stretch; gap: 10px; }
+.narrow #menu .diff, .narrow #menu .switch { justify-content: center; }
+.narrow #menu .go > * { flex: 1; }
+.narrow #title p { max-width: none; text-align: center; }
+.narrow .sheet .cols { grid-template-columns: minmax(0, 1fr); }
+.narrow #controls { top: calc(100% + 14px); bottom: auto; left: 12px; right: 12px; flex-wrap: wrap; justify-content: center; }
+.narrow #btnMute { bottom: calc(100% + 12px); left: 12px; }
+.narrow #btnBunt { bottom: calc(100% + 12px); left: auto; right: 12px; }
+.narrow .panel { inset: auto 12px auto 12px; top: calc(100% + 12px); transform: none; width: auto; padding: 16px; }
+.narrow .panel h2 { font-size: 34px; }
+.narrow kbd { display: none; }
 /* 입력 방식별 안내와 버튼 */
 .by-touch, #btnSwing { display: none; }
 .touch .by-touch { display: block; } .touch .by-mouse, .touch kbd { display: none; }
 #btnBunt[aria-pressed=true] { background: var(--red); color: #fff; }
-[data-state=FIGHT] :is(#btnBunt, #btnSwing) { display: none !important; }
+[data-state=FIGHT] :is(#btnBunt, #btnSwing), :is([data-state=TITLE], [data-state=GAME_OVER]) #btnBunt { display: none !important; }
 
 /* 터치: 엄지가 닿는 곳에 큰 버튼을 두고 나머지 화면은 모두 조준용으로 비운다. */
 .touch button, .touch label { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -120,24 +120,26 @@ kbd { margin-left: .4em; font: inherit; opacity: .6; }
 .touch #btnSwing { right: 18px; bottom: 22px; width: 104px; height: 104px; border-radius: 50%; background: var(--gold); font-size: 24px; }
 .touch #btnDodge { right: 134px; bottom: 22px; width: 84px; height: 60px; padding: 0; }
 .touch[class] [data-state=FIGHT] #btnDodge { right: 18px; width: 104px; height: 104px; border-radius: 50%; background: var(--gold); }
-.touch #btnBunt { left: 18px; bottom: 22px; width: 84px; height: 60px; padding: 0; }
+.touch #btnBunt { position: fixed; left: 18px; bottom: 22px; width: 84px; height: 60px; padding: 0; }
 .touch #btnPause { left: 18px; bottom: 96px; width: 84px; padding: 0; font-size: 15px; }
 .touch[class] [data-state=FIGHT] #btnPause { bottom: 22px; }
 .touch body:not([data-state=TITLE], [data-state=GAME_OVER]) #btnMute { display: none; }
 
-/* 세로로 든 휴대폰: 일시정지는 오른쪽 위 빈 곳으로 */
-@media (max-width: 760px) {
-  .touch #controls { inset: 0; height: auto; pointer-events: none; }
-  .touch #controls button { pointer-events: auto; }
-  .touch #controls #btnPause { left: auto; right: 12px; top: 12px; bottom: auto; height: 44px; }
-}
-
 /* 가로로 든 휴대폰 */
-@media (max-height: 500px) {
-  #title { padding: 0 4% 0; gap: 8px; }
-  #title h1 { position: absolute; left: 4%; right: auto; bottom: 10%; font-size: calc(var(--c) * 6); text-align: left; }
-  #menu { gap: 8px; }
-  #btnMute { bottom: auto; top: 12px; }
-  .sheet { gap: 8px; padding: 14px 18px; width: min(100%, 620px); } .sheet h2 { font-size: 26px; }
-}
+.compact #title { padding: 0 4% 0; gap: 8px; }
+.compact #title h1 { position: absolute; left: 4%; right: auto; bottom: 10%; font-size: calc(var(--c) * 6); text-align: left; }
+.compact #menu { gap: 8px; }
+.compact #btnMute { bottom: auto; top: 12px; }
+.compact .sheet { gap: 8px; padding: 14px 18px; width: min(100%, 620px); }
+.compact .sheet h2 { font-size: 26px; }
+
+/* 세로로 든 휴대폰에서 화면 전체를 시계 방향으로 90도 눕힌다. */
+.rot body { position: fixed; left: 0; top: 0; width: var(--W); height: var(--H); transform-origin: 0 0; transform: translateX(var(--H)) rotate(90deg); }
+.rot .cover { touch-action: auto; }
+
+/* 높이가 낮은 화면에서는 일시정지 메뉴를 두 칸으로 나눠 스크롤 없이 보이게 한다. */
+.compact .cover { padding: 8px; }
+.compact #pause .sheet { grid-template-columns: 1fr 1fr; width: min(100%, 640px); align-items: end; }
+.compact #pause .sheet > :is(#btnResume, p:not(#pauseScore), div) { grid-column: 1 / -1; }
+.compact #pause .diff { flex-wrap: nowrap; } .compact #pause .diff span { padding: 0 .4em; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -14,6 +14,7 @@
 
   const { State: S, CONFIG } = BB;
   const RESUME_DELAY = 1.8; // 재개 전 카운트다운(초). 투구 도중 멈췄다가 바로 공이 날아오는 것을 막는다
+  const CALL_DELAY = 0.65; // 포구 후 심판이 볼·스트라이크를 선언하기까지(초)
   const PLAY_SPEED = 1.5; // 타구·수비·주루 재생 속도
   const GRADE_NAME = { perfect: '정타!', good: '좋은 타격', normal: '컨택', weak: '빗맞음' };
 
@@ -92,7 +93,7 @@
         return p.z > -5.5 ? p : null; // 카메라 뒤로 넘어간 파울은 그리지 않는다
       }
       if (this.deadBall) return this.deadBall.p;
-      return this.state === S.BATTING ? this.pitch.ball : null;
+      return this.state === S.BATTING && !this.pitch.caught ? this.pitch.ball : null;
     }
 
     /** 현재 장면에 그릴 캐릭터 */
@@ -126,11 +127,18 @@
         })
         .on(S.BATTING, {
           update: (dt) => {
+            if (this.pitch.caught) return; // 포수가 잡은 뒤 판정을 기다리는 중
             const caught = this.pitch.update(dt), { prev, ball } = this.pitch;
             if (this.batting.bunting && !this.batting.swung && this.pitch.offset >= 0 && this._bunt()) return;
             const hit = BB.HitBox.test(prev, ball, this.batter.sk, this.batting.swung || this.batting.bunting);
             if (hit) this._hitBatter(hit);
-            else if (caught) this._ballCaught();
+            else if (caught) {
+              // 공이 미트에 꽂히는 소리가 먼저 나고, 한 박자 뒤에 판정이 뜬다.
+              this.pitch.caught = true;
+              this.batting.closed = true;
+              this.audio.play('catch');
+              this.sm.after(CALL_DELAY, () => this._ballCaught());
+            }
           },
         })
         .on(S.BALL_IN_PLAY, {
@@ -247,12 +255,11 @@
       const where = inZone ? '스트라이크존 통과' : '스트라이크존 밖';
       const info = swung ? `${last?.why || '스윙이 늦었다'}${inZone ? '' : ' · 존 밖 볼이었다'}`
         : current.course === 'body' ? '몸을 향한 공을 피했다' : `${where} · ${current.name} ${current.kmh}km/h`;
-      this.audio.play('catch');
       this.audio.play({ ball: 'ball', walk: 'score', strike: 'strike', strikeout: 'out' }[event]);
       if (event === 'strikeout') { this.batter.play('dejected'); this.pitcher.play('fistPump'); this.audio.play('aww'); }
       const view = {
-        ball: ['볼', 'calm', 1.3],
-        strike: [last?.bunt ? '번트 실패' : swung ? '헛스윙' : '스트라이크', 'bad', 1.4],
+        ball: ['볼', 'calm', 1.4],
+        strike: [last?.bunt ? '번트 실패' : swung ? '헛스윙' : '스트라이크', 'bad', 1.5],
         walk: [runs ? '밀어내기 볼넷!' : '볼넷', 'good', 1.9],
         strikeout: [last?.bunt ? '번트 실패 삼진' : swung ? '헛스윙 삼진' : '루킹 삼진', 'bad', 1.9],
       }[event];
