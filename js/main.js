@@ -110,7 +110,8 @@
     BB.StatsView.init(game);
 
     // 벤치클리어링 스위치: 시작 화면과 일시정지 메뉴의 값을 맞추고 다음 실행에도 기억한다.
-    const BRAWL_KEY = 'baseball-brawl:brawl', switches = document.querySelectorAll('[data-brawl]');
+    // 기본값이 켜짐이던 때의 저장값(baseball-brawl:brawl)은 쓰지 않도록 이름을 바꿨다.
+    const BRAWL_KEY = 'baseball-brawl:brawl-on', switches = document.querySelectorAll('[data-brawl]');
     const setBrawl = (on, save) => {
       game.brawlOn = on;
       switches.forEach((c) => { c.checked = on; });
