@@ -14,6 +14,7 @@
     fLx: -0.15, fLy: 0, fLz: 0, fRx: 0.15, fRy: 0, fRz: 0,
     fLYaw: -12, fRYaw: 12,
     gx: 0, gy: 1, gz: 0.3, batYaw: 0, batPitch: 0,
+    slide: 0.11, // 배트를 쥔 두 손 사이 거리. 번트에서는 오른손을 배럴 쪽으로 옮긴다
   });
 
   const BAT = Object.freeze({
@@ -74,6 +75,11 @@
       ],
     },
 
+    // 번트: 투수 쪽으로 몸을 돌리고 배트를 홈플레이트 위에 눕힌다
+    bunt: {
+      duration: 1, loop: true, still: true,
+      keys: [0, 0.5, 1].map((t) => key(BAT, t, { hipX: -0.06, hipY: t === 0.5 ? 0.645 : 0.655, lean: 16, hipYaw: -58, chestYaw: -66, headYaw: -82, headPitch: 8, fLx: -0.34, fLz: 0.08, fRx: 0.2, fRz: 0, fLYaw: -60, fRYaw: -44, gx: -0.3, gy: 0.78, gz: 0.4, batYaw: 0, batPitch: 8, slide: 0.42 })),
+    },
     dodge: {
       duration: 0.95, next: 'batIdle',
       keys: [
@@ -186,6 +192,12 @@
       key(GUARD, 1.0, { hipY: 0.17, hipZ: -0.9, lean: -89, hLx: -0.6, hLy: 0.1, hLz: -1.1, hRx: 0.6, hRy: 0.1, hRz: -1.1, fLz: -0.12, fRz: -0.1, fLYaw: -40, fRYaw: 40 }),
       key(GUARD, 1.3, { hipY: 0.17, hipZ: -0.9, lean: -89, hLx: -0.6, hLy: 0.1, hLz: -1.1, hRx: 0.6, hRy: 0.1, hRz: -1.1, fLz: -0.12, fRz: -0.1, fLYaw: -40, fRYaw: 40 })] },
     down: { duration: 2, loop: true, still: true, keys: [0, 1, 2].map((t) => key(GUARD, t, { hipY: t === 1 ? 0.185 : 0.17, hipZ: -0.9, lean: -89, hLx: -0.6, hLy: 0.1, hLz: -1.1, hRx: 0.6, hRy: 0.1, hRz: -1.1, fLz: -0.12, fRz: -0.1, fLYaw: -40, fRYaw: 40 })) },
+    // 말싸움: 허리에 손을 얹고 노려보기 / 삿대질하며 소리치기
+    standoff: { duration: 1.6, loop: true, still: true, keys: [0, 0.8, 1.6].map((t) => key(REST, t, { hipY: t === 0.8 ? 0.79 : 0.8, lean: 2, hLx: -0.3, hLy: 0.86, hLz: 0.1, hRx: 0.3, hRy: 0.86, hRz: 0.1, fLx: -0.22, fRx: 0.22, headPitch: t === 0.8 ? 3 : 0 })) },
+    shout: { duration: 0.36, loop: true, still: true, keys: [
+      key(REST, 0, { hipY: 0.78, hipZ: 0.06, lean: 20, chestYaw: -16, headPitch: -8, hRx: 0.1, hRy: 1.3, hRz: 0.62, hLx: -0.36, hLy: 0.84, hLz: -0.06, fLz: 0.26, fRz: -0.16 }),
+      key(REST, 0.18, { hipY: 0.8, hipZ: 0.1, lean: 25, chestYaw: -22, headPitch: -14, hRx: 0.08, hRy: 1.42, hRz: 0.68, hLx: -0.38, hLy: 0.88, hLz: -0.1, fLz: 0.26, fRz: -0.16 }),
+      key(REST, 0.36, { hipY: 0.78, hipZ: 0.06, lean: 20, chestYaw: -16, headPitch: -8, hRx: 0.1, hRy: 1.3, hRz: 0.62, hLx: -0.36, hLy: 0.84, hLz: -0.06, fLz: 0.26, fRz: -0.16 })] },
     cheer: { duration: 0.7, loop: true, still: true, keys: [
       key(REST, 0, { hipY: 0.74, hLx: -0.3, hLy: 1.55, hLz: 0.16, hRx: 0.3, hRy: 1.55, hRz: 0.16 }),
       key(REST, 0.35, { hipY: 0.92, hLx: -0.36, hLy: 1.86, hLz: 0.1, hRx: 0.36, hRy: 1.86, hRz: 0.1, fLy: 0.12, fRy: 0.12 }),

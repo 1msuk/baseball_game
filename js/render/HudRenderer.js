@@ -27,8 +27,9 @@
     draw(game) {
       this._scoreBug(game.rules, 24, 22);
       this._pitchInfo(game.pitch, 1280 - 24 - 224, 22);
-      if (!game.batted && !game.outcome?.brawl) this.controls('스윙', '피하기');
-      if (!game.batted && !game.outcome && !game.notice && game.swings < 2) this.swingTip(game.time);
+      const { touch } = game.input;
+      if (!touch && !game.batted && !game.outcome?.brawl) this.controls('스윙', '피하기');
+      if (!game.batted && !game.outcome && !game.notice && game.swings < 2) this.swingTip(game.time, touch, game.batting.bunting);
       if (game.batted && !game.outcome && !game.fielding.ballPos && game.batted.distance > 5) this._liveDistance(game.batted);
       if (game.outcome) this._banner(game.outcome, game.sm.time - (game.outcome.bannerAt || 0));
       else if (game.notice) this._banner(game.notice, game.sm.time);
@@ -181,24 +182,67 @@
     // ───────── 격투 ─────────
 
     drawFight(game) {
-      const { fight } = game, { ctx } = this;
+      const { fight } = game;
       if (!fight.player) return;
+      if (fight.phase === 'talk') { this._dialogue(fight, game); this._curtain(fight.t); return; }
       this._hpBar(40, `${BB.TEAMS.home.name} 타자`, fight.player, BB.TEAMS.home.color, false);
       this._hpBar(1240, `${BB.TEAMS.away.name} 투수`, fight.enemy, BB.TEAMS.away.color, true);
       if (fight.active) {
-        this.controls('공격', '회피');
+        if (!game.input.touch) this.controls('공격', '회피');
         this._threat(game);
         this._aimFight(game);
-        this._cooldown(470, '공격', 1 - fight.player.atkCd / 0.85, '클릭');
-        this._cooldown(650, '회피', 1 - fight.player.evadeCd / BB.Fight.TIMING.evadeCd, '우클릭');
+        this._cooldown(470, '공격', 1 - fight.player.atkCd / 0.85, game.input.touch ? '탭' : '클릭');
+        this._cooldown(650, '회피', 1 - fight.player.evadeCd / BB.Fight.TIMING.evadeCd, game.input.touch ? '버튼' : '우클릭');
       }
       if (fight.phase === 'intro') {
-        if (fight.t < 1.25) this._banner({ title: '벤치클리어링!', sub: '상대의 머리, 상체, 복부를 클릭해 공격 · 오른쪽 클릭으로 회피', tone: 'great' }, fight.t);
+        if (fight.t < 1.25) this._banner({ title: '벤치클리어링!', sub: game.input.touch ? '상대의 머리, 상체, 복부를 눌러 공격 · 피하기 버튼으로 회피' : '상대의 머리, 상체, 복부를 클릭해 공격 · 오른쪽 클릭으로 회피', tone: 'great' }, fight.t);
         else this._banner({ title: '파이트!', sub: '', tone: 'bad', homeRun: true }, fight.t - 1.25);
-        const k = 1 - Math.min(1, fight.t / 0.4); // 장면 전환 막
-        if (k > 0) { ctx.fillStyle = INK; ctx.fillRect(0, 0, 1280, 360 * k); ctx.fillRect(0, 720 - 360 * k, 1280, 360 * k); }
+        if (!fight.talk.length) this._curtain(fight.t);
       }
       if (fight.phase === 'ko' && fight.t > 0.15) this._banner({ title: 'K.O.', sub: '', tone: 'great', homeRun: true }, fight.t - 0.15);
+    }
+
+    /** 장면 전환 막 */
+    _curtain(t) {
+      const { ctx } = this, k = 1 - Math.min(1, t / 0.4);
+      if (k <= 0) return;
+      ctx.fillStyle = INK; ctx.fillRect(0, 0, 1280, 360 * k); ctx.fillRect(0, 720 - 360 * k, 1280, 360 * k);
+    }
+
+    /** 말싸움 대화창. 글자가 한 자씩 찍히고, 다 나오면 다음 표시가 깜박인다. */
+    _dialogue(fight, game) {
+      const { ctx } = this, { who, text } = fight.current, left = who === 'player';
+      const team = left ? BB.TEAMS.home : BB.TEAMS.away, done = fight.typed === text.length;
+      const loud = !done && /!{3,}$/.test(text) && !game.reducedMotion;
+      const x = 120 + (loud ? Math.sin(game.time * 80) * 4 : 0), y = 462 + (loud ? Math.cos(game.time * 67) * 3 : 0), w = 1040, h = 160;
+      this._panel(x, y, w, h, CREAM, 18);
+      ctx.strokeStyle = team.color; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x + 9, y + 9, w - 18, h - 18, 12); ctx.stroke();
+
+      const name = `${team.name} ${left ? '타자' : '투수'}`;
+      ctx.font = `26px ${FONT}`;
+      const nw = ctx.measureText(name).width + 44, nx = left ? x + 34 : x + w - 34 - nw;
+      this._panel(nx, y - 26, nw, 50, team.color, 10);
+      this._text(name, nx + nw / 2, y, 26, '#fff', 'center');
+
+      // 줄바꿈 위치는 전체 문장으로 미리 정해, 찍히는 도중에 글자가 다음 줄로 튀지 않게 한다.
+      ctx.font = `42px ${FONT}`;
+      const lines = [''];
+      for (const word of text.split(/(?<= )/)) {
+        for (const part of ctx.measureText(word).width > w - 110 ? [...word] : [word]) {
+          if (ctx.measureText(lines.at(-1) + part).width > w - 110) lines.push('');
+          lines[lines.length - 1] += part;
+        }
+      }
+      let rest = fight.typed;
+      lines.forEach((line, i) => {
+        this._text(line.slice(0, Math.max(0, rest)), x + 52, y + (lines.length > 1 ? 56 : 82) + i * 50, 42, INK);
+        rest -= line.length;
+      });
+      if (done) {
+        const by = y + h - 34 + Math.sin(game.time * 7) * 4;
+        ctx.fillStyle = team.color; ctx.beginPath(); ctx.moveTo(x + w - 58, by - 8); ctx.lineTo(x + w - 34, by - 8); ctx.lineTo(x + w - 46, by + 8); ctx.fill();
+      }
+      this._text(game.input.touch ? '화면을 누르면 다음' : '좌클릭 다음 · 우클릭 건너뛰기', 640, y + h + 20, 18, '#fff', 'center');
     }
 
     _hpBar(x, name, f, color, mirror) {
@@ -280,15 +324,17 @@
     }
 
     /** 처음 두 번 스윙할 때까지만 나오는 말풍선 */
-    swingTip(time) {
+    swingTip(time, touch, bunting) {
       const { ctx } = this, x = 800, y = 430 + Math.sin(time * 4) * 4;
       this._panel(x, y, 236, 66, CREAM, 12);
       ctx.fillStyle = CREAM; ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(x + 2, y + 22); ctx.lineTo(x - 18, y + 33); ctx.lineTo(x + 2, y + 44); ctx.fill(); ctx.stroke();
       ctx.fillRect(x + 1.5, y + 20, 5, 26);
-      this._mouse(x + 32, y + 33, 'left', 1.25);
-      this._text('좌클릭 = 스윙', x + 58, y + 24, 25, INK);
-      this._text('공이 다 왔을 때 클릭!', x + 58, y + 48, 16, RED);
+      const [a, b] = bunting ? ['번트 자세', '공 높이에 배트를 맞추세요'] : touch ? ['스윙 버튼 = 스윙', '화면을 밀어 조준하세요'] : ['좌클릭 = 스윙', '공이 다 왔을 때 클릭!'];
+      const mouse = !touch && !bunting, tx = x + (mouse ? 58 : 22);
+      if (mouse) this._mouse(x + 32, y + 33, 'left', 1.25);
+      this._text(a, tx, y + 24, 25, INK, 'left', 236 - (tx - x) - 12);
+      this._text(b, tx, y + 48, 16, RED, 'left', 236 - (tx - x) - 12);
     }
 
     strikeZone() {

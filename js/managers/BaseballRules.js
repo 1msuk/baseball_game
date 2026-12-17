@@ -33,7 +33,7 @@
 
     /**
      * 인플레이가 아닌 투구 하나를 처리한다.
-     * @param {'ball'|'called'|'swinging'|'foul'} kind
+     * @param {'ball'|'called'|'swinging'|'foul'|'buntFoul'} kind
      * @returns {{event:'ball'|'strike'|'foul'|'walk'|'strikeout', runs:number}}
      */
     pitch(kind) {
@@ -44,12 +44,13 @@
         this.stats.walks++;
         return { event: 'walk', runs: this.awardFirst() };
       }
-      if (kind === 'foul') {
+      // 2스트라이크 이후의 번트 파울은 삼진이다.
+      if (kind === 'foul' || (kind === 'buntFoul' && this.strikes < 2)) {
         // 2스트라이크 이후의 일반 파울은 카운트를 바꾸지 않는다.
         if (this.strikes < 2) this.strikes++;
         return { event: 'foul', runs: 0 };
       }
-      if (kind !== 'called' && kind !== 'swinging') throw new Error(`알 수 없는 투구 결과: ${kind}`);
+      if (!['called', 'swinging', 'buntFoul'].includes(kind)) throw new Error(`알 수 없는 투구 결과: ${kind}`);
       this.strikes++;
       if (this.strikes < 3) return { event: 'strike', runs: 0 };
       this.outs++;

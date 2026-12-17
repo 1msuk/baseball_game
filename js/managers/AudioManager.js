@@ -48,6 +48,7 @@
     punch: (s, p) => { const k = 0.6 + 0.4 * (p.power ?? 0.5); s.noise({ type: 'lowpass', f0: 1700, f1: 240, dur: 0.09, gain: 0.8 * k }); s.tone({ f0: 210 + 70 * k, f1: 55, dur: 0.15, gain: 0.8 * k }); },
     hurt: (s) => { s.noise({ type: 'lowpass', f0: 1000, f1: 180, dur: 0.11, gain: 0.8 }); s.tone({ type: 'sawtooth', f0: 300, f1: 120, dur: 0.18, gain: 0.16 }); },
     evade: (s) => s.noise({ f0: 900, f1: 3200, q: 2, dur: 0.14, gain: 0.3 }),
+    talk: (s, p) => s.tone({ type: 'square', f0: p.low ? 190 : 300, f1: p.low ? 170 : 330, dur: 0.045, gain: 0.1 }),
     warn: (s) => { s.tone({ type: 'square', f0: 880, f1: 880, dur: 0.06, gain: 0.1 }); s.tone({ type: 'square', f0: 880, f1: 880, dur: 0.06, gain: 0.1, delay: 0.1 }); },
     knockout: (s) => { s.noise({ type: 'lowpass', f0: 2400, f1: 90, dur: 0.6, gain: 0.9 }); s.tone({ f0: 320, f1: 38, dur: 0.7, gain: 0.8 }); },
     win: (s) => [523, 523, 523, 698, 880, 1047].forEach((f, i) => { const d = [0, 0.12, 0.24, 0.36, 0.54, 0.72][i]; s.tone({ type: 'square', f0: f, f1: f, dur: i === 5 ? 0.7 : 0.15, gain: 0.13, delay: d }); s.tone({ type: 'triangle', f0: f / 2, f1: f / 2, dur: 0.2, gain: 0.18, delay: d }); }),

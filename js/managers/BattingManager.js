@@ -16,17 +16,31 @@
       this.aim = { x: 0, y: 0.8, z: 0 };
       this.swung = false;
       this.dodged = false;
+      this.bunting = false;
       this.last = null; // 마지막 스윙 판정(HUD 피드백용)
     }
 
-    reset() { this.swung = false; this.dodged = false; this.last = null; }
+    reset() { this.swung = false; this.dodged = false; this.bunting = false; this.last = null; }
 
-    update(pointer) { this.aim = this.camera.unproject(pointer.x, pointer.y, 0); }
+    update(pointer) {
+      this.aim = this.camera.unproject(pointer.x, pointer.y, 0);
+      if (this.bunting) this.batter.aim = { ...this.aim };
+    }
+
+    /** 번트 자세를 잡거나 푼다. 이미 스윙했거나 피한 공에는 잡을 수 없다. */
+    setBunt(on) {
+      const want = on && !this.swung && !this.dodged && this.batter.clipName !== 'swing';
+      if (want === this.bunting) return;
+      this.bunting = want;
+      if (want) { this.batter.aim = { ...this.aim }; this.batter.play('bunt'); }
+      else if (this.batter.clipName === 'bunt') this.batter.play('batIdle');
+    }
 
     /** @returns {boolean} 이미 스윙 중이거나 이번 투구에 스윙했다면 false */
     swing(onContact) {
       if (this.swung || this.dodged || this.batter.clipName === 'swing') return false;
       this.swung = true;
+      this.bunting = false;
       this.batter.aim = { ...this.aim };
       this.batter.play('swing', { contact: () => onContact?.({ ...this.batter.aim }) });
       return true;
@@ -36,8 +50,28 @@
     dodge() {
       if (this.swung || this.dodged) return false;
       this.dodged = true;
+      this.bunting = false;
       this.batter.play('dodge');
       return true;
+    }
+
+    /**
+     * 번트 판정. 타이밍은 보지 않고 배트를 댄 위치만 본다.
+     * 공의 아래쪽에 대면 떠서 잡히기 쉽고, 중심에서 멀수록 파울이 되기 쉽다.
+     */
+    judgeBunt(aim, ball, diff) {
+      const dx = aim.x - ball.x, dy = aim.y - ball.y, an = Math.hypot(dx, dy) / (diff.aimR * 0.9);
+      if (an > 1) return { bunt: true, contact: false, why: '번트를 대지 못했다' };
+      const rand = (n) => (this.rnd() * 2 - 1) * n;
+      const stray = an > 0.55 && this.rnd() < (an - 0.4) * 1.1;
+      return {
+        bunt: true, contact: true, grade: 'weak', an,
+        hit: {
+          speed: 7.5 + an * 5 + this.rnd() * 3,
+          launch: clamp(-14 - (dy / diff.aimR) * 62 + rand(7), -45, 65),
+          spray: stray ? (this.rnd() < 0.5 ? -1 : 1) * (56 + this.rnd() * 30) : clamp(-(dx / diff.aimR) * 34 + rand(20), -43, 43),
+        },
+      };
     }
 
     /**

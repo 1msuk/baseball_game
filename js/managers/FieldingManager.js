@@ -70,8 +70,8 @@
       return r;
     }
 
-    start(origin, hit, bases, outs, errorRate = 0) {
-      const p = plan(origin, hit, this.crew.map((c) => c.field), bases, outs, { errorRate });
+    start(origin, hit, bases, outs, errorRate = 0, bunt = false) {
+      const p = plan(origin, hit, this.crew.map((c) => c.field), bases, outs, { errorRate, bunt });
       this.plan = p;
       for (const c of this.crew) c.away = false;
       this.t = 0;

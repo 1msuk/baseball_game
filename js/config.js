@@ -37,6 +37,14 @@
     away: Object.freeze({ name: '신세계', color: '#cf2637' }),
   });
 
+  /** 벤치클리어링 직전의 말싸움. who는 'player'(타자) 또는 'enemy'(투수). 비워 두면 바로 격투로 넘어간다. */
+  BB.BRAWL_TALK = Object.freeze([
+    { who: 'player', text: '마 시X럼아 쳐 돌았나??' },
+    { who: 'enemy', text: '뭐라카노 이 구자욱도 없는 팀이???' },
+    { who: 'enemy', text: '아 이제 우리한테 있지??? 잘먹었습니다~~!!!' },
+    { who: 'player', text: '오늘 니 제삿날이다 십X끼야!!!!!!!!!!!!!!!!!!' },
+  ].map(Object.freeze));
+
   BB.CONFIG = Object.freeze({
     VIEW: Object.freeze({ W: 1280, H: 720, MAX_DPR: 2 }),
     LOOP: Object.freeze({ STEP: 1 / 120, MAX_FRAME: 0.1 }),

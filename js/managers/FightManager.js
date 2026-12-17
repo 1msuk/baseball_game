@@ -25,6 +25,8 @@
     opening: 0.75,     // 투수의 공격을 피했을 때 생기는 빈틈
     intro: 2.0,
     koHold: 2.2,
+    talkGap: 1.75,     // 말싸움할 때의 거리
+    typing: 20,        // 대사가 찍히는 속도(글자/초)
     gap: 1.22,         // 두 사람이 유지하려는 거리(m)
     arena: 2.1,
   });
@@ -42,27 +44,69 @@
       this.enemy = null;
     }
 
-    start(diff) {
+    /** @param {Array<{who:'player'|'enemy', text:string}>} talk 격투 전 대사 */
+    start(diff, talk = []) {
       const make = (side, actor) => ({
         side, actor, hp: 100, x: side * T.gap / 2 * 1.5, vx: 0, act: null, evadeT: 0, stun: 0, atkCd: 0, evadeCd: 0, opening: 0,
       });
       this.diff = diff;
       this.player = make(-1, this.actors.player);
       this.enemy = make(1, this.actors.enemy);
-      this.phase = 'intro';
+      this.talk = talk;
+      this.line = 0;
+      this.lineT = 0;
+      this.said = -1; // 시작을 알린 마지막 대사 번호
+      this.phase = talk.length ? 'talk' : 'intro';
       this.t = 0;
       this.think = 0.9;
       this.riposte = false;
       this.winner = null;
       this.stats = { landed: 0, thrown: 0, evaded: 0, time: 0 };
       this._events = [];
+      this._emitLater = false;
       this.ai.startFight();
-      for (const f of [this.player, this.enemy]) { f.actor.play('guard'); this._sync(f); }
+      for (const f of [this.player, this.enemy]) { f.actor.play(talk.length ? 'standoff' : 'guard'); this._sync(f); }
     }
 
     stop() { this.phase = 'idle'; }
 
     get active() { return this.phase === 'fight'; }
+
+    // ───────── 말싸움 ─────────
+
+    get current() { return this.phase === 'talk' ? this.talk[this.line] : null; }
+    /** 지금까지 찍힌 글자 수 */
+    get typed() { return this.current ? Math.min(this.current.text.length, Math.floor(this.lineT * T.typing)) : 0; }
+
+    /** 찍히는 중이면 끝까지 보여 주고, 다 나왔으면 다음 대사로 넘긴다. */
+    advanceTalk() {
+      if (!this.current) return;
+      if (this.typed < this.current.text.length) this.lineT = this.current.text.length / T.typing + 1e-6;
+      else if (this.line + 1 < this.talk.length) { this.line++; this.lineT = 0; }
+      else this.skipTalk();
+    }
+
+    skipTalk() {
+      if (this.phase !== 'talk') return;
+      this.phase = 'intro';
+      this.t = 0;
+      for (const f of [this.player, this.enemy]) f.actor.play('guard');
+      this._emitLater = true;
+    }
+
+    _tickTalk(dt) {
+      const before = this.typed;
+      this.lineT += dt;
+      const { who } = this.current, speaker = who === 'player' ? this.player : this.enemy, other = speaker === this.player ? this.enemy : this.player;
+      if (this.said !== this.line) {
+        this.said = this.line;
+        speaker.actor.play('shout');
+        if (other.actor.clipName !== 'standoff') other.actor.play('standoff');
+        this._emit('say', speaker, { last: this.line === this.talk.length - 1 });
+      }
+      if (this.typed > before && this.typed % 2 === 0) this._emit('blip', speaker);
+      if (this.typed === this.current.text.length && before < this.typed) speaker.actor.play('standoff');
+    }
 
     // ───────── 플레이어 명령 ─────────
 
@@ -119,7 +163,9 @@
       this._events = [];
       if (this.phase === 'idle' || this.phase === 'done') return this._events;
       this.t += dt;
-      if (this.phase === 'intro') {
+      if (this._emitLater) { this._emitLater = false; this._emit('ready'); }
+      if (this.phase === 'talk') this._tickTalk(dt);
+      else if (this.phase === 'intro') {
         if (this.t >= T.intro) { this.phase = 'fight'; this._emit('begin'); }
       } else if (this.phase === 'fight') {
         this.stats.time += dt;
@@ -201,7 +247,7 @@
         f.x += f.vx * dt;
         f.vx *= Math.exp(-5 * dt);
         if (this.phase !== 'ko' && f.stun <= 0 && Math.abs(f.vx) < 0.5) {
-          const err = gap - T.gap;
+          const err = gap - (this.phase === 'talk' ? T.talkGap : T.gap);
           f.x += -f.side * clamp(err, -1, 1) * 2.4 * dt;
           f.x -= f.x * 0.25 * dt; // 무대 중앙으로 천천히 복귀
         }

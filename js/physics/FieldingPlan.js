@@ -52,7 +52,7 @@
    * @param {object} c intercept의 결과
    * @param {boolean[]} bases 1~3루 주자, @param {number} outs 현재 아웃 수
    */
-  function decide(c, bases, outs) {
+  function decide(c, bases, outs, bunt = false) {
     const on = [3, 2, 1].filter((i) => bases[i - 1]); // 앞선 주자부터
     const all = (n) => [...on.map((i) => ({ from: i, to: Math.min(4, i + n) })), { from: 0, to: n }];
 
@@ -88,7 +88,14 @@
     if (first < batterAt1 || force2) {
       // 포스 상황으로 밀려나는 주자만 한 베이스 진루
       const forced = (i) => bases.slice(0, i).every(Boolean);
-      const moves = on.map((i) => ({ from: i, to: forced(i) ? i + 1 : i }));
+      // 번트에는 주자가 먼저 출발하므로, 앞 베이스가 비고 홈 승부가 유리하면 포스가 아니어도 진루한다.
+      let held = 5;
+      const moves = on.map((i) => {
+        const go = forced(i) || (bunt && outs < 2 && i + 1 < held && (i < 3 || runTime(3, 4) + RUN.safe < arrive(4)));
+        const to = go ? i + 1 : i;
+        held = to === 4 ? 5 : to;
+        return { from: i, to };
+      });
       const batter = { from: 0, to: 1 };
       moves.push(batter);
       if (force2) {
@@ -133,15 +140,15 @@
    * @param {object} origin 타격 지점, @param {object} hit 타구 초기값
    * @param {Array<{home:{x,z},react:number,speed:number,reach:number}>} fielders
    * @param {boolean[]} bases 1~3루 주자, @param {number} outs 현재 아웃 수
-   * @param {{errorRate?:number, rnd?:() => number}} [opt] 실책 비율. 생략하면 실책이 없다
+   * @param {{errorRate?:number, rnd?:() => number, bunt?:boolean}} [opt] 실책 비율(생략하면 없음)과 번트 여부
    */
-  function plan(origin, hit, fielders, bases, outs, { errorRate = 0, rnd = Math.random } = {}) {
-    const c = intercept(origin, hit, fielders), clean = decide(c, bases, outs);
+  function plan(origin, hit, fielders, bases, outs, { errorRate = 0, rnd = Math.random, bunt = false } = {}) {
+    const c = intercept(origin, hit, fielders), clean = decide(c, bases, outs, bunt);
     if (!OUT_TYPES.includes(clean.type) || clean.foul) return clean;
 
     // 인필드 플라이: 무사·1사에 1, 2루(또는 만루)이고 내야에 높이 뜬 공이면 잡기 전에 타자 아웃이다.
     // 일부러 떨어뜨려 병살을 노리지 못하게 하는 규칙이므로 놓쳐도 결과가 바뀌지 않는다.
-    if (clean.type === 'fly' && outs < 2 && bases[0] && bases[1] && hit.launch >= 30 && dist(c.point, BASES[0]) < 45) {
+    if (!bunt && clean.type === 'fly' && outs < 2 && bases[0] && bases[1] && hit.launch >= 30 && dist(c.point, BASES[0]) < 45) {
       return { ...clean, infieldFly: true };
     }
     if (rnd() >= errorChance(c, hit, fielders[c.fielder], errorRate)) return clean;
@@ -149,7 +156,7 @@
     // 공이 홈 반대쪽으로 흘러 다시 줍는 만큼 늦어진다. 그래도 송구가 빠르면 아웃이 된다.
     const far = Math.hypot(c.point.x, c.point.z) || 1, k = 1 + FUMBLE.roll / far;
     const again = { ...c, air: false, fair: true, t: c.t + FUMBLE.time, point: { x: c.point.x * k, y: 0.06, z: c.point.z * k } };
-    const late = decide(again, bases, outs);
+    const late = decide(again, bases, outs, bunt);
     const fumble = { t: c.t, point: c.point, air: c.air };
     return late.type === 'hit' ? { ...late, type: 'error', hit: 0, fumble } : { ...late, fumble };
   }

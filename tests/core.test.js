@@ -535,3 +535,68 @@ test('기록: 요약과 조언이 실제 입력과 맞고, 손상된 저장값�
   for (let i = 0; i < 400; i++) s.addPitch({ diff: 'easy', type: 'curve', inZone: true, swung: false });
   assert.equal(s.pitches.length, 300);
 });
+
+// ───────── 번트와 말싸움 ─────────
+test('번트 규칙: 2스트라이크 이후 번트 파울은 삼진이다', () => {
+  const r = rulesWith();
+  assert.equal(r.pitch('buntFoul').event, 'foul'); assert.equal(r.pitch('buntFoul').event, 'foul');
+  assert.equal(r.strikes, 2);
+  assert.equal(r.pitch('buntFoul').event, 'strikeout');
+  assert.deepEqual([r.outs, r.strikes], [1, 0]);
+});
+
+test('번트 판정: 멀면 실패하고, 공 아래에 대면 뜨고, 대체로 약한 땅볼이다', () => {
+  const bm = new BB.BattingManager(BB.Actors.createBatter(), newCam(), BB.M.seeded(5)), at = (x, y) => bm.judgeBunt({ x, y }, { x: 0, y: 0.8 }, D.normal);
+  assert.equal(at(0.4, 0.8).contact, false);
+  assert.ok(at(0, 0.8).hit.launch < 5 && at(0, 0.8).hit.speed < 14);
+  assert.ok(at(0, 0.66).hit.launch > at(0, 0.8).hit.launch + 15);
+});
+
+test('번트 자세: 배트가 조준점에 있고, 스윙이나 회피를 하면 풀린다', () => {
+  for (const [x, y] of [[-0.2, 0.55], [0, 0.8], [0.15, 1.1]]) {
+    const b = BB.Actors.createBatter(), bm = new BB.BattingManager(b, newCam());
+    bm.aim = { x, y, z: 0 }; bm.setBunt(true); run(b, 0.4);
+    let d = Infinity;
+    for (let r = 0.2; r <= 0.95; r += 0.02) { const q = V.add(b.sk.bat.grip, V.mul(b.sk.bat.dir, r)); d = Math.min(d, Math.hypot(q.x - x, q.y - y)); }
+    assert.ok(d < 0.12, `(${x}, ${y}) ${d.toFixed(3)}m`);
+    assert.equal(bm.dodge(), true); assert.equal(bm.bunting, false);
+    bm.setBunt(true); assert.equal(bm.bunting, false, '피한 뒤에는 번트를 댈 수 없다');
+  }
+});
+
+test('번트 수비: 주자가 진루하고, 무작위 4000개에서 주자가 겹치지 않는다', () => {
+  const bunt = (bases, outs, hit = { speed: 8, launch: -12, spray: 5 }) => BB.Fielding.plan({ x: 0, y: 0.8, z: 0 }, hit, crew, bases, outs, { bunt: true });
+  const sac = bunt([false, true, false], 0);
+  if (sac.type === 'groundOut') assert.ok(sac.moves.some((m) => m.from === 2 && m.to === 3));
+  const rnd = BB.M.seeded(31); let moved = 0;
+  for (let i = 0; i < 4000; i++) {
+    const bases = [rnd() < 0.5, rnd() < 0.5, rnd() < 0.4], outs = Math.floor(rnd() * 3);
+    const p = bunt(bases, outs, { speed: 6 + rnd() * 9, launch: -45 + rnd() * 100, spray: -43 + rnd() * 86 });
+    if (p.type === 'foul') continue;
+    const r = rulesWith({ bases, outs }); r.applyPlay(p);
+    assert.equal(r.bases.filter(Boolean).length + p.moves.filter((m) => m.out || m.to === 4).length, bases.filter(Boolean).length + 1);
+    if (p.moves.some((m) => m.from && m.to > m.from)) moved++;
+  }
+  assert.ok(moved > 500);
+});
+
+test('말싸움: 대사가 순서대로 나오고 끝나면 격투로 넘어가며, 건너뛰어도 한 번만 시작된다', () => {
+  assert.deepEqual(BB.BRAWL_TALK.map((l) => l.who), ['player', 'enemy', 'enemy', 'player']);
+  const make = () => { const f = new BB.FightManager(new BB.EnemyAI(BB.M.seeded(4)), BB.Actors.createFighters()); f.start(D.normal, BB.BRAWL_TALK); return f; };
+  const f = make();
+  assert.equal(f.phase, 'talk'); assert.equal(f.attack('head'), false); assert.equal(f.dodge(), false);
+  const said = [];
+  for (const l of BB.BRAWL_TALK) {
+    spin(f, 0.2); assert.ok(f.typed > 0 && f.typed < l.text.length);
+    f.advanceTalk(); assert.equal(f.typed, l.text.length); // 한 번 누르면 끝까지 표시
+    said.push(f.current.text); spin(f, 1); f.advanceTalk();
+  }
+  assert.deepEqual(said, BB.BRAWL_TALK.map((l) => l.text));
+  assert.equal(f.phase, 'intro');
+  assert.equal(spin(f, 3).filter((e) => e.type === 'begin').length, 1);
+  const g = make(); g.skipTalk(); g.skipTalk(); g.advanceTalk();
+  const ev = spin(g, 3);
+  assert.deepEqual(['ready', 'begin'].map((t) => ev.filter((e) => e.type === t).length), [1, 1]);
+  const none = new BB.FightManager(new BB.EnemyAI(), BB.Actors.createFighters()); none.start(D.normal, []);
+  assert.equal(none.phase, 'intro');
+});

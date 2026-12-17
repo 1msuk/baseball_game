@@ -6,6 +6,7 @@
 
   const ui = {
     onState(state) {
+      document.body.dataset.state = state; // 장면별 버튼 배치에 사용
       $('title').hidden = state !== BB.State.TITLE;
       const over = state === BB.State.GAME_OVER;
       $('controls').hidden = over || state === BB.State.TITLE;
@@ -21,6 +22,7 @@
       document.querySelector(`input[name=redo][value=${diffKey}]`).checked = true;
       $('btnResume').focus();
     },
+    onBunt(on) { $('btnBunt').setAttribute('aria-pressed', String(on)); },
     onMute(muted) {
       $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
       $('btnMute').setAttribute('aria-pressed', String(muted));
@@ -47,7 +49,18 @@
     });
     bind('btnStart', 'start');
     bind('btnPause', 'pause');
-    bind('btnDodge', 'secondary');
+    // 타이밍이 중요한 버튼은 손을 뗄 때가 아니라 누르는 순간 반응한다. 키보드로 누른 경우(detail 0)만 click을 쓴다.
+    const press = (id, type) => {
+      $(id).addEventListener('pointerdown', (e) => { if (e.button === 0) game.input.inject(type); });
+      $(id).addEventListener('click', (e) => { if (e.detail === 0) game.input.inject(type); e.currentTarget.blur(); });
+    };
+    press('btnSwing', 'primary');
+    press('btnBunt', 'bunt');
+    press('btnDodge', 'secondary');
+    // 터치 기기에서는 큰 버튼 배치로 바꾼다. 마우스를 쓰면 원래 배치로 돌아온다.
+    const setTouch = (on) => { game.input.touch = on; document.documentElement.classList.toggle('touch', on); };
+    setTouch(window.matchMedia('(pointer: coarse)').matches);
+    window.addEventListener('pointerdown', (e) => setTouch(e.pointerType === 'touch'), true);
     bind('btnAgain', 'start');
     bind('btnHome', 'title');
     bind('btnReturn', 'start');

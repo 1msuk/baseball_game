@@ -78,6 +78,7 @@
       for (const f of FIELDS) out[f] = lerp(a.pose[f], b.pose[f], k);
       if (clip.loop && !clip.still) this._idle(out);
       if (this.clipName === 'swing' && this.aim) this._reachAim(out);
+      if (this.clipName === 'bunt' && this.aim) this._holdBunt(out);
       if (this._fade < 1 && this._from) {
         const t = smooth(this._fade);
         for (const f of FIELDS) {
@@ -87,6 +88,15 @@
         }
       }
       return out;
+    }
+
+    /** 번트 자세에서는 배트 전체가 조준점을 계속 따라간다. */
+    _holdBunt(p) {
+      const { clamp } = BB.M, y = clamp(this.aim.y, 0.3, 1.35);
+      p.gy = y - 0.1;
+      p.gz = clamp(this.aim.x + 0.4, 0.2, 0.6);
+      p.hipY += Math.min(0, y - 0.8) * 0.35;
+      p.lean += clamp((0.8 - y) * 24, -8, 12);
     }
 
     /** 컨택 전후에만 가중치를 줘서 배럴이 조준점을 지나가게 한다. */
@@ -170,7 +180,7 @@
         const dir = { x: Math.sin(by) * Math.cos(bp), y: Math.sin(bp), z: Math.cos(by) * Math.cos(bp) };
         const grip = { x: p.gx, y: p.gy, z: p.gz };
         tL = grip;                                // 우타자: 왼손이 노브 쪽
-        tR = V.add(grip, V.mul(dir, 0.11));
+        tR = V.add(grip, V.mul(dir, p.slide));
         bat = { grip, dir };
       }
       const arm = (s, target, sign) => {
