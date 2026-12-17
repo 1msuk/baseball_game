@@ -145,7 +145,7 @@
           }
           g.fillStyle = skins[Math.floor(c * skins.length)];
           g.beginPath(); g.arc(p.x, p.y - 5, h * 0.58, 0, 7); g.fill();
-          g.fillStyle = d < 0.45 ? '#d62839' : ['#3a2418', '#1f1720', '#8a5a2c'][i % 3];
+          g.fillStyle = d < 0.45 ? '#1f5fc4' : ['#3a2418', '#1f1720', '#8a5a2c'][i % 3];
           g.beginPath(); g.arc(p.x, p.y - 6, h * 0.6, Math.PI, 0); g.fill();
           g.restore();
         });

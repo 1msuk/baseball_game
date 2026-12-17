@@ -31,6 +31,12 @@
     [S.GAME_OVER]: [S.TITLE, S.READY],
   });
 
+  /** 팀 이름과 대표색. 이름을 바꾸려면 여기만 고치면 된다. */
+  BB.TEAMS = Object.freeze({
+    home: Object.freeze({ name: '삼성라이온즈', color: '#1f5fc4' }),
+    away: Object.freeze({ name: '신세계', color: '#cf2637' }),
+  });
+
   BB.CONFIG = Object.freeze({
     VIEW: Object.freeze({ W: 1280, H: 720, MAX_DPR: 2 }),
     LOOP: Object.freeze({ STEP: 1 / 120, MAX_FRAME: 0.1 }),
@@ -54,14 +60,15 @@
     // timeScale: 실제 구속 대비 비행 속도. 150km/h 공은 0.41초 만에 도착해 마우스로 반응할 수 없다.
     // window: 타이밍 허용 오차(초), aimR: 조준 허용 오차(m), hintAt: 도착 지점이 보이기 시작하는 비행 진행률,
     // ring: 도착 시점에 맞춰 줄어드는 원 표시 여부, awayRun: 원정팀이 추가점을 낼 확률
+    // error: 야수가 아웃을 잡을 공을 놓치는 기본 비율
     // inside: 몸쪽 공 비중, wild: 실수로 몸에 향하는 비율, bean: 고의로 몸을 겨냥하는 기본 비율
     // fight: windup 공격 예고 시간, rest 공격 간격, evade 기본 회피율, learn 패턴 학습 강도, feint 엇박자 비율, damage 피해 배율
     DIFFICULTY: Object.freeze({
-      easy: Object.freeze({ label: '쉬움', timeScale: 0.42, kmh: -6, breaking: 0.3, zoneRate: 0.7, spread: 0.7, window: 0.09, aimR: 0.3, hintAt: 0, ring: true, awayRun: 0.35, inside: 0.8, wild: 0.012, bean: 0.022,
+      easy: Object.freeze({ label: '쉬움', timeScale: 0.42, kmh: -6, breaking: 0.3, zoneRate: 0.7, spread: 0.7, window: 0.09, aimR: 0.3, hintAt: 0, ring: true, awayRun: 0.35, error: 0.09, inside: 0.8, wild: 0.012, bean: 0.022,
         fight: Object.freeze({ windup: 0.72, rest: [1.1, 1.9], evade: 0.05, learn: 0.55, feint: 0, damage: 1.1 }) }),
-      normal: Object.freeze({ label: '보통', timeScale: 0.52, kmh: 0, breaking: 0.48, zoneRate: 0.6, spread: 1, window: 0.07, aimR: 0.23, hintAt: 0.3, ring: false, awayRun: 0.45, inside: 1.1, wild: 0.018, bean: 0.035,
+      normal: Object.freeze({ label: '보통', timeScale: 0.52, kmh: 0, breaking: 0.48, zoneRate: 0.6, spread: 1, window: 0.07, aimR: 0.23, hintAt: 0.3, ring: false, awayRun: 0.45, error: 0.06, inside: 1.1, wild: 0.018, bean: 0.035,
         fight: Object.freeze({ windup: 0.54, rest: [0.6, 1.2], evade: 0.12, learn: 0.8, feint: 0.35, damage: 1.2 }) }),
-      hard: Object.freeze({ label: '어려움', timeScale: 0.64, kmh: 5, breaking: 0.65, zoneRate: 0.5, spread: 1.25, window: 0.055, aimR: 0.18, hintAt: 0.5, ring: false, awayRun: 0.5, inside: 1.6, wild: 0.024, bean: 0.055,
+      hard: Object.freeze({ label: '어려움', timeScale: 0.64, kmh: 5, breaking: 0.65, zoneRate: 0.5, spread: 1.25, window: 0.055, aimR: 0.18, hintAt: 0.5, ring: false, awayRun: 0.5, error: 0.035, inside: 1.6, wild: 0.024, bean: 0.055,
         fight: Object.freeze({ windup: 0.4, rest: [0.3, 0.8], evade: 0.2, learn: 0.9, feint: 0.7, damage: 1.6 }) }),
     }),
     // 태양은 카메라 왼쪽 뒤. 높이 1m당 그림자가 x, z 방향으로 밀리는 거리.

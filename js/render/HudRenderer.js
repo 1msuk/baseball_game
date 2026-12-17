@@ -46,8 +46,8 @@
         this._text(name, x + 34, yy + 17, 20, '#fff');
         this._text(String(score), x + 168, yy + 17, 25, '#fff', 'center');
       };
-      row(0, '원정 바이퍼스', '#4a38a0', r.score.away, r.top);
-      row(1, '홈 브롤러스', RED, r.score.home, !r.top);
+      row(0, BB.TEAMS.away.name, BB.TEAMS.away.color, r.score.away, r.top);
+      row(1, BB.TEAMS.home.name, BB.TEAMS.home.color, r.score.home, !r.top);
       this._text(`${r.inning}회말${r.inning > r.regulation ? ' 연장' : ` / ${r.regulation}`}`, x + 16, y + 94, 20, INK);
 
       // 주자 상황
@@ -183,8 +183,8 @@
     drawFight(game) {
       const { fight } = game, { ctx } = this;
       if (!fight.player) return;
-      this._hpBar(40, '홈 브롤러스 타자', fight.player, RED, false);
-      this._hpBar(1240, '바이퍼스 투수', fight.enemy, '#6b55c9', true);
+      this._hpBar(40, `${BB.TEAMS.home.name} 타자`, fight.player, BB.TEAMS.home.color, false);
+      this._hpBar(1240, `${BB.TEAMS.away.name} 투수`, fight.enemy, BB.TEAMS.away.color, true);
       if (fight.active) {
         this.controls('공격', '회피');
         this._threat(game);
@@ -206,7 +206,7 @@
       f.shown = f.shown === undefined || f.shown < k ? k : Math.max(k, f.shown - 0.006); // 깎인 만큼 천천히 따라 줄어든다
       this._panel(left, 26, w, 40, INK, 8);
       const bar = (v, c) => { const bw = (w - 12) * v; ctx.fillStyle = c; ctx.fillRect(mirror ? left + w - 6 - bw : left + 6, 32, bw, 28); };
-      bar(1, '#4a3f66'); bar(f.shown, '#fff6e2'); bar(k, k < 0.3 ? '#ff5a36' : color);
+      bar(1, '#4a3f66'); bar(f.shown, '#fff6e2'); bar(k, k < 0.3 ? '#ffb020' : color);
       const tx = mirror ? x : x, al = mirror ? 'right' : 'left';
       ctx.lineJoin = 'round'; ctx.font = `24px ${FONT}`; ctx.textAlign = al; ctx.textBaseline = 'middle';
       ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.strokeText(name, tx, 88); ctx.fillStyle = '#fff'; ctx.fillText(name, tx, 88);

@@ -30,6 +30,7 @@
       this.held = null;
       this.throwBall = null;
       this.batterGone = false;
+      this.recovered = false;
       for (const c of this.crew) {
         const { root } = c.actor;
         c.job = null;
@@ -69,8 +70,8 @@
       return r;
     }
 
-    start(origin, hit, bases, outs) {
-      const p = plan(origin, hit, this.crew.map((c) => c.field), bases, outs);
+    start(origin, hit, bases, outs, errorRate = 0) {
+      const p = plan(origin, hit, this.crew.map((c) => c.field), bases, outs, { errorRate });
       this.plan = p;
       for (const c of this.crew) c.away = false;
       this.t = 0;
@@ -83,7 +84,8 @@
 
       if (p.fielder !== undefined) {
         const c = this.crew[p.fielder];
-        c.job = { to: p.point, t0: c.field.react, t1: p.t, done: p.air ? 'catchHigh' : 'scoop' };
+        const at = p.fumble || p; // 놓친 경우 처음 닿은 지점까지 먼저 달려간다
+        c.job = { to: at.point, t0: c.field.react, t1: at.t, done: at.air ? 'catchHigh' : 'scoop' };
         for (const th of p.throws) {
           if (th.to === 4) { // 포수는 화면에 없으므로 투수가 홈을 커버한다
             const pc = this.crew.at(-1);
@@ -125,7 +127,13 @@
       for (const r of this.runners) this._runRunner(r);
       if (this.t > 0.5) this.batterGone = p.type !== 'foul';
 
+      if (this.loose) { // 놓친 공을 쫓아간다
+        const { root } = this.crew[p.fielder].actor, k = clamp((this.t - p.fumble.t) / (p.t - p.fumble.t), 0, 1);
+        root.x = p.fumble.point.x + (p.point.x - p.fumble.point.x) * k;
+        root.z = p.fumble.point.z + (p.point.z - p.fumble.point.z) * k;
+      }
       if (p.t !== undefined && this.t >= p.t) {
+        if (p.fumble && !this.recovered) { this.recovered = true; this.crew[p.fielder].actor.play('scoop'); }
         if (!this.held && !this.throwBall) this.held = this.crew[p.fielder];
         p.throws.forEach((th, i) => {
           const from = i === 0 ? this.crew[p.fielder] : p.throws[i - 1].receiver;
@@ -196,7 +204,16 @@
     }
 
     /** 포구 이후의 공 위치. 아직 타구가 살아 있으면 null */
+    /** 야수가 공을 놓치고 다시 줍기 전인지 */
+    get loose() { return Boolean(this.plan?.fumble) && this.t >= this.plan.fumble.t && this.t < this.plan.t; }
+
     get ballPos() {
+      if (this.loose) {
+        const { fumble, point, t } = this.plan, u = (this.t - fumble.t) / (t - fumble.t);
+        const p = V.mix(fumble.point, point, Math.min(1, u * 1.4));
+        p.y = 0.06 + Math.max(0, fumble.point.y * (1 - u * 3)) + Math.abs(Math.sin(u * Math.PI * 2.5)) * 0.7 * (1 - u);
+        return p;
+      }
       if (this.throwBall) {
         const th = this.throwBall, u = clamp((this.t - th.t0) / (th.t1 - th.t0), 0, 1);
         const end = { ...BASES[th.to], y: CATCH_H };

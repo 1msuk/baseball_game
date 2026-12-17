@@ -2,15 +2,16 @@
 (function (BB) {
   'use strict';
 
-  const HOME = {
-    jersey: ['#fffdf3', '#f6ead0', '#c9b39a'], pants: ['#fffdf3', '#f1e5cc', '#bfa98f'],
-    sleeve: ['#f2505a', '#d62839', '#951a35'], cap: ['#ff6a66', '#d62839', '#8c1730'],
-    sock: ['#f2505a', '#d62839', '#951a35'], belt: '#5b1426', trim: '#d62839', num: '#b51f33',
+  const WHITE = ['#ffffff', '#e6ecf7', '#a9b4cd'];
+  const HOME = { // 파란색
+    jersey: ['#4b8cf0', '#1f5fc4', '#143c86'], pants: WHITE,
+    sleeve: WHITE, cap: ['#4b8cf0', '#1a52ad', '#103371'],
+    sock: ['#4b8cf0', '#1f5fc4', '#143c86'], belt: '#0e2550', trim: '#ffffff', num: '#ffffff',
   };
-  const AWAY = {
-    jersey: ['#6b55c9', '#4a38a0', '#2d2170'], pants: ['#e8e4f2', '#cfc8e2', '#9086b3'],
-    sleeve: ['#ffd95a', '#f5b321', '#bd7714'], cap: ['#6b55c9', '#43318f', '#271b62'],
-    sock: ['#ffd95a', '#f5b321', '#bd7714'], belt: '#20164f', trim: '#f5b321', num: '#ffd95a',
+  const AWAY = { // 빨간색
+    jersey: ['#f0525a', '#cf2637', '#8b1730'], pants: ['#f4eee6', '#dcd2c8', '#a3948f'],
+    sleeve: ['#ffd95a', '#f5b321', '#bd7714'], cap: ['#e8434d', '#b51f33', '#74122a'],
+    sock: ['#f0525a', '#cf2637', '#8b1730'], belt: '#3d0c1c', trim: '#ffd95a', num: '#ffffff',
   };
   const SKIN = [
     ['#ffd9b0', '#f2b684', '#c47f58'],

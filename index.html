@@ -13,14 +13,17 @@
   <canvas id="game" aria-label="타자 뒤쪽에서 투수를 바라보는 야구장 화면"></canvas>
   <div id="title">
     <h1>BASEBALL<br>BRAWL</h1>
+    <div id="menu">
     <fieldset class="diff">
       <legend>난이도</legend>
       <label><input type="radio" name="diff" value="easy"><span>쉬움</span></label>
       <label><input type="radio" name="diff" value="normal" checked><span>보통</span></label>
       <label><input type="radio" name="diff" value="hard"><span>어려움</span></label>
     </fieldset>
+    <label class="switch"><input type="checkbox" data-brawl checked><span>벤치클리어링 격투</span></label>
     <p><b>좌클릭 스윙</b> · 마우스로 조준하고 공이 홈플레이트에 닿기 직전에 클릭<br><b>우클릭 피하기</b> · 몸으로 날아오는 공에 사용</p>
-    <button id="btnStart" type="button">타석에 서기</button>
+    <div class="go"><button type="button" data-log>내 기록</button><button id="btnStart" type="button">타석에 서기</button></div>
+    </div>
   </div>
   <div id="controls" hidden>
     <button id="btnDodge" type="button">피하기<kbd>우클릭</kbd></button>
@@ -30,7 +33,7 @@
     <h2 id="overTitle"></h2>
     <p id="overScore"></p>
     <p id="overStats"></p>
-    <div><button id="btnAgain" type="button">다시 하기</button><button id="btnHome" type="button">초기화면</button><button id="btnOverQuit" type="button">그만두기</button></div>
+    <div><button id="btnAgain" type="button">다시 하기</button><button type="button" data-log>내 기록</button><button id="btnHome" type="button">초기화면</button><button id="btnOverQuit" type="button">그만두기</button></div>
   </section>
   <button id="btnMute" type="button" aria-pressed="false" title="단축키 M">소리 켜짐</button>
   <section id="fightEnd" class="panel" aria-labelledby="fightTitle" hidden>
@@ -46,6 +49,8 @@
     <h2 id="pauseTitle">일시정지</h2>
     <p id="pauseScore"></p>
     <button id="btnResume" type="button">계속하기</button>
+    <label class="switch"><input type="checkbox" data-brawl checked><span>벤치클리어링 격투</span></label>
+    <button type="button" data-log>내 기록</button>
     <fieldset class="diff">
       <legend>다시 시작할 난이도</legend>
       <label><input type="radio" name="redo" value="easy"><span>쉬움</span></label>
@@ -57,10 +62,38 @@
     <div><button id="btnToTitle" type="button">초기화면으로</button><button id="btnQuit" type="button">게임 그만두기</button></div>
   </div>
 </div>
+<div id="log" class="cover" role="dialog" aria-modal="true" aria-labelledby="logTitle" hidden>
+  <div class="sheet wide">
+    <h2 id="logTitle">내 기록</h2>
+    <fieldset class="diff">
+      <legend>난이도</legend>
+      <label><input type="radio" name="logdiff" value="easy"><span>쉬움</span></label>
+      <label><input type="radio" name="logdiff" value="normal" checked><span>보통</span></label>
+      <label><input type="radio" name="logdiff" value="hard"><span>어려움</span></label>
+    </fieldset>
+    <p id="logNums"></p>
+    <ul id="logAdvice"></ul>
+    <div class="cols">
+      <figure>
+        <figcaption>조준: 가운데가 공, 초록 안쪽이 맞는 범위</figcaption>
+        <svg id="logAim" viewBox="-100 -100 200 200" role="img" aria-label="공을 기준으로 한 조준 위치 분포"></svg>
+      </figure>
+      <figure>
+        <figcaption>타이밍: 왼쪽은 빠름, 오른쪽은 늦음</figcaption>
+        <svg id="logTiming" viewBox="-200 -26 400 52" role="img" aria-label="스윙 타이밍 분포"></svg>
+        <p class="key"><i class="hit"></i>맞힘 <i class="miss"></i>헛스윙 (최근 60번)</p>
+        <table><thead><tr><th>구종</th><th>스윙</th><th>맞힘</th></tr></thead><tbody id="logTypes"></tbody></table>
+      </figure>
+    </div>
+    <textarea id="logText" rows="5" readonly aria-label="복사할 기록" hidden></textarea>
+    <div class="acts"><button id="logClose" type="button">닫기</button><button id="logCopy" type="button">기록 복사</button><button id="logClear" type="button">기록 지우기</button></div>
+    <p>기록은 이 브라우저에만 저장됩니다.</p>
+  </div>
+</div>
 <div id="bye" class="cover" role="dialog" aria-modal="true" aria-labelledby="byeTitle" hidden>
   <div class="sheet">
     <h2 id="byeTitle">게임을 종료했습니다</h2>
-    <p>이 탭은 닫아도 됩니다. 저장되는 기록은 없습니다.</p>
+    <p>이 탭은 닫아도 됩니다. 경기 점수는 저장되지 않습니다.</p>
     <button id="btnReopen" type="button">다시 열기</button>
   </div>
 </div>
@@ -80,6 +113,7 @@
 <script src="js/managers/AudioManager.js"></script>
 <script src="js/managers/BaseballRules.js"></script>
 <script src="js/managers/EnemyAI.js"></script>
+<script src="js/managers/StatsManager.js"></script>
 <script src="js/managers/PitchManager.js"></script>
 <script src="js/managers/BattingManager.js"></script>
 <script src="js/managers/FieldingManager.js"></script>
@@ -90,6 +124,7 @@
 <script src="js/render/HudRenderer.js"></script>
 <script src="js/render/Renderer.js"></script>
 <script src="js/managers/GameManager.js"></script>
+<script src="js/statsView.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

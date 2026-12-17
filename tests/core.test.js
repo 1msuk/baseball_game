@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-for (const f of ['config', 'core/math', 'core/StateMachine', 'core/Camera', 'physics/PitchTrajectory', 'physics/BattedBall', 'physics/FieldingPlan', 'characters/clips', 'characters/Actor', 'characters/Actors', 'physics/HitBox', 'managers/EnemyAI', 'managers/BaseballRules', 'managers/PitchManager', 'managers/BattingManager', 'managers/FightManager', 'managers/AudioManager']) {
+for (const f of ['config', 'core/math', 'core/StateMachine', 'core/Camera', 'physics/PitchTrajectory', 'physics/BattedBall', 'physics/FieldingPlan', 'characters/clips', 'characters/Actor', 'characters/Actors', 'physics/HitBox', 'managers/EnemyAI', 'managers/BaseballRules', 'managers/PitchManager', 'managers/BattingManager', 'managers/FightManager', 'managers/AudioManager', 'managers/StatsManager']) {
   require(`../js/${f}.js`);
 }
 const { BB } = globalThis;
@@ -477,4 +477,61 @@ test('사운드: 코드에서 부르는 효과음이 모두 존재한다', () =>
   const used = [...src.matchAll(/audio\.play\(([^;]*?)\)/g)].flatMap((m) => [...m[1].matchAll(/'([a-zA-Z]+)'/g)].map((x) => x[1]));
   assert.ok(used.length > 20);
   for (const n of new Set(used)) assert.ok(BB.AudioManager.NAMES.includes(n), n);
+});
+
+// ───────── 실책, 인필드 플라이, 기록 ─────────
+const withError = (speed, launch, spray, bases = [false, false, false], outs = 0, always = true) =>
+  BB.Fielding.plan({ x: 0, y: 0.8, z: 0.2 }, { speed, launch, spray }, crew, bases, outs, { errorRate: 1, rnd: () => (always ? 0 : 0.9999) });
+
+test('실책: 아웃이 될 공을 놓치면 안타가 아닌 실책 출루가 되고, 원래 안타는 바뀌지 않는다', () => {
+  assert.equal(field(28, -8, -14).type, 'groundOut');
+  const e = withError(28, -8, -14);
+  assert.deepEqual([e.type, e.hit], ['error', 0]);
+  assert.ok(e.fumble.t < e.t);
+  const r = rulesWith(); r.applyPlay(e);
+  assert.deepEqual([r.bases[0] || r.bases[1], r.outs, r.stats.hits, r.stats.errors], [true, 0, 0, 1]);
+  assert.equal(withError(34, 40, 0).type, 'error');
+  assert.equal(withError(30, 14, 0).type, 'hit');
+  assert.equal(withError(50, 30, 0).type, 'homer');
+});
+
+test('인필드 플라이: 2사 전 1·2루의 내야 뜬공은 놓쳐도 타자 아웃, 주자는 그대로다', () => {
+  const pop = (bases, outs) => withError(24, 66, 8, bases, outs);
+  const p = pop([true, true, false], 1);
+  assert.equal(p.infieldFly, true);
+  const r = rulesWith({ bases: [true, true, false], outs: 1 }); r.applyPlay(p);
+  assert.deepEqual([r.outs, r.bases], [2, [true, true, false]]);
+  assert.equal(pop([true, true, true], 0).infieldFly, true);
+  for (const [b, o] of [[[true, false, false], 0], [[true, true, false], 2]]) assert.ok(!pop(b, o).infieldFly);
+});
+
+test('실책+규칙: 무작위 타구 6000개에서 주자 중복·추월·소실이 없다', () => {
+  const rnd = BB.M.seeded(123); let errors = 0;
+  for (let i = 0; i < 6000; i++) {
+    const bases = [rnd() < 0.5, rnd() < 0.4, rnd() < 0.3], outs = Math.floor(rnd() * 3);
+    const p = BB.Fielding.plan({ x: 0, y: 0.8, z: 0.2 }, { speed: 16 + rnd() * 36, launch: -25 + rnd() * 85, spray: -75 + rnd() * 150 }, crew, bases, outs, { errorRate: 0.6, rnd });
+    if (p.type === 'error') errors++;
+    if (p.type === 'foul') continue;
+    const r = rulesWith({ bases, outs }); r.applyPlay(p);
+    const gone = p.moves.filter((m) => m.out || m.to === 4).length;
+    assert.equal(r.bases.filter(Boolean).length + gone, bases.filter(Boolean).length + 1);
+  }
+  assert.ok(errors > 300, String(errors));
+});
+
+test('기록: 요약과 조언이 실제 입력과 맞고, 손상된 저장값은 무시한다', () => {
+  const mem = { v: {}, getItem(k) { return this.v[k] ?? null; }, setItem(k, x) { this.v[k] = x; } };
+  const s = new BB.StatsManager(mem);
+  for (let i = 0; i < 20; i++) s.addPitch({ diff: 'normal', type: 'curve', inZone: true, swung: true, contact: i < 19, judge: { dt: 0.03, dx: 0, dy: -0.06 } });
+  for (let i = 0; i < 4; i++) s.addPitch({ diff: 'normal', type: 'slider', inZone: false, swung: i < 3 });
+  const q = s.summary('normal');
+  assert.deepEqual([q.pitches, q.swings, q.timed.length, Math.round(q.ms), Math.round(q.dy)], [24, 23, 20, 30, -6]);
+  assert.equal(q.chase, 0.75);
+  const text = s.advice(q).join(' ');
+  for (const w of ['어려움에 도전', '늦습니다', '아래를', '75%']) assert.ok(text.includes(w), w);
+  assert.equal(new BB.StatsManager(mem).pitches.length, 24);
+  assert.match(s.advice(s.summary('easy'))[0], /15번이 더/);
+  for (const bad of ['{', '{"pitches":[{"type":"x"},null]}', '[]']) { mem.v['baseball-brawl:log:v1'] = bad; assert.equal(new BB.StatsManager(mem).pitches.length, 0); }
+  for (let i = 0; i < 400; i++) s.addPitch({ diff: 'easy', type: 'curve', inZone: true, swung: false });
+  assert.equal(s.pitches.length, 300);
 });

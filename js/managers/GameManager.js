@@ -31,6 +31,10 @@
       this.bench = BB.Actors.createBench();
       this.fight = new BB.FightManager(this.ai, this.fighters);
       this.fight.probe = (region, at) => this._stillThere(region, at);
+      this.brawlOn = true; // 끄면 고의 사구도 1루 출루로만 처리한다
+      let store = null;
+      try { store = window.localStorage; } catch { /* 저장소가 막힌 환경 */ }
+      this.stats = new BB.StatsManager(store);
       this.boost = 0; // 격투 승리 보상이 남은 투구 수
 
       this.batter = BB.Actors.createBatter();
@@ -135,7 +139,8 @@
             this.outcome = outcome;
             if (outcome.kind === 'hitByPitch') this._stageHit(outcome);
             this.sm.after(outcome.hold || 1.5, () => {
-              if (outcome.brawl) this.sm.go(S.FIGHT);
+              if (outcome.beaned) this.ai.calm(); // 한 번 맞히고 나면 긴장이 풀린다
+              if (outcome.brawl && this.brawlOn) this.sm.go(S.FIGHT);
               else this._advance();
             });
           },
@@ -181,7 +186,7 @@
       rules.playTop(runs);
       this.notice = {
         title: `${rules.inning}회말 공격`,
-        sub: `${rules.inning}회초 원정 바이퍼스 ${runs ? `${runs}점` : '무득점'}`,
+        sub: `${rules.inning}회초 ${BB.TEAMS.away.name} ${runs ? `${runs}점` : '무득점'}`,
         tone: 'good',
       };
     }
@@ -210,6 +215,7 @@
     _ballCaught() {
       const { swung, last } = this.batting, { inZone, current } = this.pitch;
       this.pitch.finish();
+      if (current.course !== 'body') this._logPitch(false, swung ? last : null);
       const call = swung ? 'swinging' : inZone ? 'called' : 'ball';
       const { event, runs } = this.rules.pitch(call);
       // 판정 이유를 존 기준으로 먼저 알려 준다.
@@ -240,7 +246,8 @@
       const call = rules.hitByPitch({
         swung: batting.swung, inZone: BB.PitchTrajectory.inZone(point), attempted: batting.dodged, avoidable: pitch.avoidable,
       });
-      const brawl = current.intent === 'bean' && call.awarded;
+      const beaned = current.intent === 'bean' && call.awarded;
+      const brawl = beaned && this.brawlOn;
 
       this.deadBall = { p: { ...point }, v: { x: 1.6, y: 2.6, z: 2.4 } };
       this.effects.clear();
@@ -251,9 +258,9 @@
       this.batter.play('hurt');
       this.audio.play('hitByPitch');
 
-      const title = brawl ? '고의 사구!' : { hitByPitch: call.runs ? '밀어내기 사구!' : '몸에 맞는 공', walk: '볼넷', ball: '볼', strike: '스트라이크', strikeout: '삼진' }[call.event];
+      const title = beaned ? '고의 사구!' : { hitByPitch: call.runs ? '밀어내기 사구!' : '몸에 맞는 공', walk: '볼넷', ball: '볼', strike: '스트라이크', strikeout: '삼진' }[call.event];
       this._show({
-        kind: 'hitByPitch', event: call.event, runs: call.runs, awarded: call.awarded, brawl, part, title,
+        kind: 'hitByPitch', event: call.event, runs: call.runs, awarded: call.awarded, beaned, brawl, part, title,
         tone: brawl ? 'bad' : call.awarded ? 'good' : 'calm', hold: brawl ? 3.6 : 2.2, bannerAt: brawl ? 1.75 : 0.25,
       }, `${part}에 맞음 · ${call.reason}`);
     }
@@ -261,7 +268,8 @@
     /** RESULT 진입 직후 예약하는 사구 연출 */
     _stageHit(outcome) {
       if (!outcome.brawl) {
-        this.sm.after(0.45, () => this.pitcher.play('apology'));
+        // 고의였다면 사과 대신 도발만 하고 경기를 이어 간다.
+        this.sm.after(0.45, () => { this.pitcher.angry = outcome.beaned; this.pitcher.play(outcome.beaned ? 'taunt' : 'apology'); });
         return;
       }
       // 고통 → 투수를 노려봄 → 화면 정지 → 대치. 연출이 끝나면 FIGHT로 넘어간다.
@@ -341,6 +349,7 @@
         case 'begin': this.audio.play('brawl'); break;
         case 'done': {
           const win = this.fight.winner === player;
+          this.stats.addFight(win);
           if (win) this.boost = 6;
           this.audio.play(win ? 'win' : 'lose');
           this.ui.onFightEnd({ win, ...this.fight.stats });
@@ -368,11 +377,19 @@
       this.sm.go(S.RESULT, { ...outcome, sub: extra.join(' · ') });
     }
 
+    /** 타격 기록. 몸에 맞은 공은 치려고 한 공이 아니므로 남기지 않는다. */
+    _logPitch(contact, judge) {
+      const { pitch, batting } = this;
+      this.stats.addPitch({ diff: this.diffKey, type: pitch.current.type, inZone: pitch.inZone, swung: batting.swung, contact, judge });
+    }
+
     _launch(swing) {
       const from = { ...this.pitch.ball };
       this.pitch.finish();
       this.batted = new BB.BattedBall(from, swing.hit);
-      this.fielding.start(from, swing.hit, this.rules.bases, this.rules.outs);
+      this.fielding.start(from, swing.hit, this.rules.bases, this.rules.outs, this.diff.error);
+      this._fumbleShown = false;
+      this._logPitch(true, swing);
       this.swing = swing;
       this.effects.clear();
       this.effects.burst(from, swing.grade);
@@ -387,6 +404,12 @@
     _stepPlay(dt) {
       const t = dt * PLAY_SPEED;
       this.fielding.update(t);
+      if (this.fielding.loose && !this._fumbleShown) {
+        this._fumbleShown = true;
+        const p = this.fielding.plan.fumble.point;
+        this.effects.label({ x: p.x, y: p.y + 3.2, z: p.z }, '놓쳤다!', '#ffcf3f', 40);
+        this.audio.play('bounce'); this.audio.play('cheer', { power: 0.4 });
+      }
       if (this.fielding.ballPos) return; // 이미 야수가 잡았다
       for (const e of this.batted.update(t)) {
         if (e === 'bounce' && this.batted.bounces < 4) this.effects.dust(this.batted.p, this.batted.bounces === 1 ? 9 : 4);
@@ -421,9 +444,10 @@
         case 'groundRule': title = '인정 2루타!'; break;
         case 'hit': title = plan.hit === 1 ? (far ? '안타!' : '내야 안타!') : `${plan.hit}루타!`; break;
         case 'fly':
-          title = plan.sacrifice ? '희생플라이!' : plan.foul ? '파울 플라이 아웃' : liner ? '직선타 아웃' : `${area} 플라이 아웃`;
+          title = plan.infieldFly ? '인필드 플라이 아웃' : plan.sacrifice ? '희생플라이!' : plan.foul ? '파울 플라이 아웃' : liner ? '직선타 아웃' : `${area} 플라이 아웃`;
           info = `${who} 포구`; tone = plan.sacrifice ? 'good' : 'bad';
           break;
+        case 'error': title = '실책으로 출루!'; info = `${who} 실책`; break;
         case 'groundOut': title = `${area} 땅볼 아웃`; info = `${who} → 1루 송구`; tone = 'bad'; break;
         case 'forceOut': title = '2루 포스아웃'; info = `${who} → 2루 송구`; tone = 'bad'; break;
         case 'doublePlay': title = '병살타'; info = `${who} → 2루 → 1루`; tone = 'bad'; break;
@@ -431,7 +455,7 @@
       }
       if (plan.type !== 'homer') {
         if (runs) { this.audio.play('score'); this.audio.play('cheer', { power: 0.7 }); }
-        else if (plan.hit) this.audio.play('cheer', { power: 0.45 });
+        else if (plan.hit || plan.type === 'error') this.audio.play('cheer', { power: 0.45 });
         else { this.audio.play('out'); this.audio.play('aww'); }
       }
       this._show({ kind: 'play', event: plan.type, runs, homeRun: plan.type === 'homer', title, tone, hold }, info);
@@ -501,6 +525,7 @@
     /** 진행 중인 경기를 버리고 초기화면으로 나간다. */
     toTitle() {
       if (this.paused) this._unpause();
+      this.countdown = 0; // 카운트다운 중에 나가도 숫자가 남지 않게 한다
       this.sm.abort(S.TITLE);
     }
 

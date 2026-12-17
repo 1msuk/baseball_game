@@ -263,7 +263,7 @@
       this._surfLine(sk, column(-1.45), look.trim, 0.03);
       this._surfText(sk, 0.66, Math.PI, look.number, 0.27, look.num);
       if (role !== 'batter') this._surfText(sk, 0.72, -0.5, look.number, 0.13, look.num);
-      else this._surfText(sk, 0.72, 0.5, 'B', 0.16, look.num);
+      else this._surfText(sk, 0.72, 0.5, 'L', 0.16, look.num);
       ctx.restore();
     }
 
@@ -441,7 +441,7 @@
         { pts: this._blob([[at(0.3), 0.025], [at(0.6), 0.047]]), pal: WOOD },
         { pts: this._blob([[at(0.6), 0.047], [at(0.9), 0.055]]), pal: WOOD },
       ]);
-      this._fill(this._blob([[at(0.57), 0.046], [at(0.6), 0.047]]), '#d62839');
+      this._fill(this._blob([[at(0.57), 0.046], [at(0.6), 0.047]]), '#1f5fc4');
     }
 
     /** 타격 후 타석에 떨어뜨린 배트 */

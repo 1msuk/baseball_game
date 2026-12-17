@@ -21,7 +21,7 @@
       this.score = { away: 0, home: 0 };
       this.bases = [false, false, false]; // 1루, 2루, 3루
       this.over = false;
-      this.stats = { hits: 0, homeRuns: 0, walks: 0, strikeouts: 0, hitByPitch: 0 };
+      this.stats = { hits: 0, homeRuns: 0, walks: 0, strikeouts: 0, hitByPitch: 0, errors: 0 };
     }
 
     get inningOver() { return this.outs >= 3; }
@@ -90,7 +90,7 @@
      * @param {{moves:Array<{from:number,to:number,out?:boolean}>, hit?:number}} play
      *   from 0은 타자, to 4는 홈. hit은 안타로 인정된 루타 수
      */
-    applyPlay({ moves, hit = 0 }) {
+    applyPlay({ moves, hit = 0, type = '' }) {
       const outs = moves.filter((m) => m.out).length;
       this.outs = Math.min(3, this.outs + outs);
       // 포스아웃이나 타자주자의 1루 전 아웃으로 이닝이 끝나면 그 사이 득점은 무효다.
@@ -102,6 +102,7 @@
         next[m.to - 1] = true;
       }
       this.bases = next;
+      if (type === 'error') this.stats.errors++; // 실책 출루는 안타로 세지 않는다
       if (hit) this.stats.hits++;
       if (hit === 4) this.stats.homeRuns++;
       this._newBatter();

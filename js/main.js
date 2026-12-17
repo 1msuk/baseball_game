@@ -17,7 +17,7 @@
       $('pause').hidden = !on;
       if (!on) return;
       const { rules, diffKey } = info;
-      $('pauseScore').textContent = `${rules.inning}회말 · 홈 ${rules.score.home} : ${rules.score.away} 원정 · 난이도 ${BB.CONFIG.DIFFICULTY[diffKey].label}`;
+      $('pauseScore').textContent = `${rules.inning}회말 · ${BB.TEAMS.home.name} ${rules.score.home} : ${rules.score.away} ${BB.TEAMS.away.name} · 난이도 ${BB.CONFIG.DIFFICULTY[diffKey].label}`;
       document.querySelector(`input[name=redo][value=${diffKey}]`).checked = true;
       $('btnResume').focus();
     },
@@ -34,8 +34,8 @@
     },
     onGameOver({ score, result, stats }) {
       $('overTitle').textContent = { win: '승리!', lose: '패배', draw: '무승부' }[result];
-      $('overScore').textContent = `홈 브롤러스 ${score.home} : ${score.away} 원정 바이퍼스`;
-      $('overStats').textContent = `안타 ${stats.hits} · 홈런 ${stats.homeRuns} · 볼넷 ${stats.walks} · 사구 ${stats.hitByPitch} · 삼진 ${stats.strikeouts}`;
+      $('overScore').textContent = `${BB.TEAMS.home.name} ${score.home} : ${score.away} ${BB.TEAMS.away.name}`;
+      $('overStats').textContent = `안타 ${stats.hits} · 홈런 ${stats.homeRuns} · 볼넷 ${stats.walks} · 사구 ${stats.hitByPitch} · 삼진 ${stats.strikeouts} · 상대 실책 ${stats.errors}`;
     },
   };
 
@@ -78,6 +78,20 @@
       if (document.hidden) { game.pause(); game.audio.hold(true); }
       else if (!game.paused && $('bye').hidden) game.audio.hold(false);
     });
+    BB.StatsView.init(game);
+
+    // 벤치클리어링 스위치: 시작 화면과 일시정지 메뉴의 값을 맞추고 다음 실행에도 기억한다.
+    const BRAWL_KEY = 'baseball-brawl:brawl', switches = document.querySelectorAll('[data-brawl]');
+    const setBrawl = (on, save) => {
+      game.brawlOn = on;
+      switches.forEach((c) => { c.checked = on; });
+      if (save) try { localStorage.setItem(BRAWL_KEY, on ? '1' : '0'); } catch { /* 저장 실패는 무시 */ }
+    };
+    let saved = null;
+    try { saved = localStorage.getItem(BRAWL_KEY); } catch { /* 저장소가 막힌 환경 */ }
+    setBrawl(saved !== '0', false);
+    switches.forEach((c) => c.addEventListener('change', () => setBrawl(c.checked, true)));
+
     const radios = document.querySelectorAll('input[name=diff]');
     const sync = () => radios.forEach((r) => { if (r.checked) game.setDifficulty(r.value); });
     radios.forEach((r) => r.addEventListener('change', sync));

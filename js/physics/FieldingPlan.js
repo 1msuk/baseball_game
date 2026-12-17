@@ -7,6 +7,7 @@
 (function (BB) {
   'use strict';
 
+  const { clamp } = BB.M;
   const B = BB.CONFIG.FIELD.base;
   const BASES = Object.freeze([{ x: 0, z: 0 }, { x: B, z: B }, { x: 0, z: 2 * B }, { x: -B, z: B }, { x: 0, z: 0 }]);
   const LEG = Math.hypot(B, B);
@@ -47,13 +48,12 @@
   }
 
   /**
-   * @param {object} origin 타격 지점, @param {object} hit 타구 초기값
-   * @param {Array<{home:{x,z},react:number,speed:number,reach:number}>} fielders
+   * 포구 시점이 정해진 뒤의 아웃과 진루 판정.
+   * @param {object} c intercept의 결과
    * @param {boolean[]} bases 1~3루 주자, @param {number} outs 현재 아웃 수
    */
-  function plan(origin, hit, fielders, bases, outs) {
+  function decide(c, bases, outs) {
     const on = [3, 2, 1].filter((i) => bases[i - 1]); // 앞선 주자부터
-    const c = intercept(origin, hit, fielders);
     const all = (n) => [...on.map((i) => ({ from: i, to: Math.min(4, i + n) })), { from: 0, to: n }];
 
     if (c.ball.homeRun) return { type: 'homer', hit: 4, moves: all(4), throws: [], end: c.ball.t };
@@ -61,7 +61,7 @@
     if (c.fielder === undefined || (!c.air && !c.fair)) return { type: 'foul', hit: 0, moves: [], throws: [], end: c.ball.t + 0.25 };
 
     const { point, t } = c;
-    const base = { fielder: c.fielder, point, t, throws: [] };
+    const base = { fielder: c.fielder, point, t, air: c.air, throws: [] };
     const arrive = (to, from = point, at = t + THROW.transfer) => at + dist(from, BASES[to]) / THROW.speed;
     const toss = (to, from = point, at = t + THROW.transfer) => ({ to, from: { x: from.x, z: from.z }, t0: at, t1: arrive(to, from, at) });
 
@@ -118,6 +118,40 @@
     const lead = Math.min(4, Math.max(...moves.map((m) => (m.to === 4 ? 0 : m.to))) + 1);
     const last = toss(lead === 4 && !moves.some((m) => m.to === 4) ? 2 : lead);
     return { ...base, type: 'hit', hit: n, moves, throws: [last], end: Math.max(last.t1, runTime(0, n)) + 0.1 };
+  }
+
+  const OUT_TYPES = ['fly', 'groundOut', 'forceOut', 'doublePlay'];
+  const FUMBLE = Object.freeze({ time: 1.1, roll: 1.4 }); // 놓친 공을 다시 잡기까지의 시간(초)과 거리(m)
+
+  /** 멀리 뛰어가 겨우 닿은 공과 강한 땅볼일수록 놓치기 쉽다. */
+  function errorChance(c, hit, f, rate) {
+    const stretch = clamp(dist(f.home, c.point) / Math.max(0.1, (c.t - f.react) * f.speed + f.reach), 0, 1);
+    return rate * (0.35 + 1.3 * stretch * stretch) * (c.air ? 0.6 : hit.speed > 36 ? 1.4 : 1);
+  }
+
+  /**
+   * @param {object} origin 타격 지점, @param {object} hit 타구 초기값
+   * @param {Array<{home:{x,z},react:number,speed:number,reach:number}>} fielders
+   * @param {boolean[]} bases 1~3루 주자, @param {number} outs 현재 아웃 수
+   * @param {{errorRate?:number, rnd?:() => number}} [opt] 실책 비율. 생략하면 실책이 없다
+   */
+  function plan(origin, hit, fielders, bases, outs, { errorRate = 0, rnd = Math.random } = {}) {
+    const c = intercept(origin, hit, fielders), clean = decide(c, bases, outs);
+    if (!OUT_TYPES.includes(clean.type) || clean.foul) return clean;
+
+    // 인필드 플라이: 무사·1사에 1, 2루(또는 만루)이고 내야에 높이 뜬 공이면 잡기 전에 타자 아웃이다.
+    // 일부러 떨어뜨려 병살을 노리지 못하게 하는 규칙이므로 놓쳐도 결과가 바뀌지 않는다.
+    if (clean.type === 'fly' && outs < 2 && bases[0] && bases[1] && hit.launch >= 30 && dist(c.point, BASES[0]) < 45) {
+      return { ...clean, infieldFly: true };
+    }
+    if (rnd() >= errorChance(c, hit, fielders[c.fielder], errorRate)) return clean;
+
+    // 공이 홈 반대쪽으로 흘러 다시 줍는 만큼 늦어진다. 그래도 송구가 빠르면 아웃이 된다.
+    const far = Math.hypot(c.point.x, c.point.z) || 1, k = 1 + FUMBLE.roll / far;
+    const again = { ...c, air: false, fair: true, t: c.t + FUMBLE.time, point: { x: c.point.x * k, y: 0.06, z: c.point.z * k } };
+    const late = decide(again, bases, outs);
+    const fumble = { t: c.t, point: c.point, air: c.air };
+    return late.type === 'hit' ? { ...late, type: 'error', hit: 0, fumble } : { ...late, fumble };
   }
 
   BB.Fielding = { plan, intercept, runTime, BASES, LEG, RUN };
