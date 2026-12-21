@@ -36,6 +36,7 @@
         if (e.target instanceof HTMLButtonElement || (e.target instanceof HTMLInputElement && e.code === 'Space')) return;
         if (e.code === 'Space') { e.preventDefault(); this._push('secondary', true); }
         if (e.code === 'KeyB') this._push('bunt');
+        if (e.code === 'KeyQ') this._push('protest', true);
         if (e.code === 'KeyM') this._push('mute');
         if (e.code === 'Enter') this._push('start');
       }, opt);

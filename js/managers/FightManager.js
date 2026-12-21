@@ -50,8 +50,12 @@
       return pool[Math.floor(rnd() * pool.length)] || [];
     }
 
-    /** @param {Array<{who:'player'|'enemy', text:string}>} talk 격투 전 대사 */
-    start(diff, talk = []) {
+    /**
+     * @param {Array<{who:'player'|'enemy', text:string}>} talk 격투 전 대사
+     * @param {{talkOnly?:boolean}} opt talkOnly면 대사가 끝나도 격투를 시작하지 않고 'said' 단계에서 멈춘다(퇴장 장면)
+     */
+    start(diff, talk = [], { talkOnly = false } = {}) {
+      this.talkOnly = talkOnly;
       const make = (side, actor) => ({
         side, actor, hp: 100, x: side * T.gap / 2 * 1.5, vx: 0, act: null, evadeT: 0, stun: 0, atkCd: 0, evadeCd: 0, opening: 0,
       });
@@ -94,6 +98,7 @@
 
     skipTalk() {
       if (this.phase !== 'talk') return;
+      if (this.talkOnly) { this.phase = 'said'; this.t = 0; this._emitLater = false; this._saidNow = true; return; }
       this.phase = 'intro';
       this.t = 0;
       for (const f of [this.player, this.enemy]) f.actor.play('guard');
@@ -167,7 +172,8 @@
     /** @returns {Array<object>} 이번 스텝에 발생한 이벤트 */
     update(dt) {
       this._events = [];
-      if (this.phase === 'idle' || this.phase === 'done') return this._events;
+      if (this._saidNow) { this._saidNow = false; this._emit('said'); }
+      if (this.phase === 'idle' || this.phase === 'done' || this.phase === 'said') return this._events;
       this.t += dt;
       if (this._emitLater) { this._emitLater = false; this._emit('ready'); }
       if (this.phase === 'talk') this._tickTalk(dt);

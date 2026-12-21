@@ -22,15 +22,22 @@
       document.querySelector(`input[name=redo][value=${diffKey}]`).checked = true;
       $('btnResume').focus();
     },
+    onEject(on) { document.body.toggleAttribute('data-eject', on); }, // 퇴장 장면에는 격투 버튼이 없다
+    onProtest(on) { $('btnProtest').hidden = !on; },
     onBunt(on) { $('btnBunt').setAttribute('aria-pressed', String(on)); },
     onMute(muted) {
       $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
       $('btnMute').setAttribute('aria-pressed', String(muted));
     },
-    onFightEnd({ win, landed, thrown, evaded }) {
+    onFightEnd(r) {
+      if (!r) { $('fightEnd').hidden = true; return; } // 항의 격투에서 진 뒤 퇴장 장면으로 넘어갈 때
+      const { win, landed, thrown, evaded, protest } = r;
       $('fightTitle').textContent = win ? '격투 승리!' : '격투 패배';
       $('fightInfo').textContent = `적중 ${landed}/${thrown} · 회피 성공 ${evaded}`;
-      $('fightReward').textContent = win ? '보상: 다음 6구 동안 타격 판정이 넓어지고 구속이 떨어집니다.' : '불이익 없이 1루 출루 상황에서 경기를 이어 갑니다.';
+      $('fightReward').textContent = protest
+        ? (win ? '항의가 받아들여져 1루로 나갑니다.' : '심판이 다가옵니다…')
+        : win ? '보상: 다음 6구 동안 타격 판정이 넓어지고 구속이 떨어집니다.' : '불이익 없이 1루 출루 상황에서 경기를 이어 갑니다.';
+      $('btnReturn').textContent = protest && !win ? '계속' : '경기로 돌아가기';
       $('fightEnd').hidden = false;
       $('controls').hidden = true;
     },
@@ -56,6 +63,7 @@
     };
     press('btnBunt', 'bunt');
     press('btnDodge', 'secondary');
+    bind('btnProtest', 'protest');
     // 터치 기기에서는 큰 버튼 배치로 바꾼다. 마우스를 쓰면 원래 배치로 돌아온다.
     const root = document.documentElement;
     /**

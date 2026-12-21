@@ -34,7 +34,8 @@
       if (want === this.bunting) return;
       this.bunting = want;
       if (want) { this.batter.aim = { ...this.aim }; this.batter.play('bunt'); }
-      else if (this.batter.clipName === 'bunt') this.batter.play('batIdle');
+      // 공이 지나가 번트를 대지 못했어도 판정이 나올 때까지 배트를 내린 자세 그대로 둔다.
+      else if (this.batter.clipName === 'bunt' && !this.last?.bunt) this.batter.play('batIdle');
     }
 
     /** @returns {boolean} 이미 스윙 중이거나 이번 투구에 스윙했다면 false */

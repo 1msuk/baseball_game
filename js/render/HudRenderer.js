@@ -185,8 +185,13 @@
       const { fight } = game;
       if (!fight.player) return;
       if (fight.phase === 'talk') { this._dialogue(fight, game); this._curtain(fight.t); return; }
+      if (game.eject) { // 퇴장 장면에는 체력바가 없다
+        const e = game.eject, t = e.kickAt === null ? -1 : game.sm.time - e.kickAt - 0.9;
+        if (t >= 0) this._banner({ title: '퇴장!', sub: '심판에게 걷어차여 타석에서 쫓겨났다', tone: 'bad', homeRun: true }, t);
+        return;
+      }
       this._hpBar(40, `${BB.TEAMS.home.name} 타자`, fight.player, BB.TEAMS.home.color, false);
-      this._hpBar(1240, `${BB.TEAMS.away.name} 투수`, fight.enemy, BB.TEAMS.away.color, true);
+      this._hpBar(1240, game.foe.name, fight.enemy, game.foe.color, true);
       if (fight.active) {
         if (!game.input.touch) this.controls('공격', '회피');
         this._threat(game);
@@ -195,7 +200,7 @@
         this._cooldown(650, '회피', 1 - fight.player.evadeCd / BB.Fight.TIMING.evadeCd, game.input.touch ? '버튼' : '우클릭');
       }
       if (fight.phase === 'intro') {
-        if (fight.t < 1.25) this._banner({ title: '벤치클리어링!', sub: game.input.touch ? '상대의 머리, 상체, 복부를 눌러 공격 · 피하기 버튼으로 회피' : '상대의 머리, 상체, 복부를 클릭해 공격 · 오른쪽 클릭으로 회피', tone: 'great' }, fight.t);
+        if (fight.t < 1.25) this._banner({ title: game.protest ? '포수와 한판!' : '벤치클리어링!', sub: game.input.touch ? '상대의 머리, 상체, 복부를 눌러 공격 · 피하기 버튼으로 회피' : '상대의 머리, 상체, 복부를 클릭해 공격 · 오른쪽 클릭으로 회피', tone: 'great' }, fight.t);
         else this._banner({ title: '파이트!', sub: '', tone: 'bad', homeRun: true }, fight.t - 1.25);
         if (!fight.talk.length) this._curtain(fight.t);
       }
@@ -212,13 +217,13 @@
     /** 말싸움 대화창. 글자가 한 자씩 찍히고, 다 나오면 다음 표시가 깜박인다. */
     _dialogue(fight, game) {
       const { ctx } = this, { who, text } = fight.current, left = who === 'player';
-      const team = left ? BB.TEAMS.home : BB.TEAMS.away, done = fight.typed === text.length;
+      const foe = game.foe, team = left ? BB.TEAMS.home : foe, done = fight.typed === text.length;
       const loud = !done && /!{3,}$/.test(text) && !game.reducedMotion;
       const x = 120 + (loud ? Math.sin(game.time * 80) * 4 : 0), y = 462 + (loud ? Math.cos(game.time * 67) * 3 : 0), w = 1040, h = 160;
       this._panel(x, y, w, h, CREAM, 18);
       ctx.strokeStyle = team.color; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x + 9, y + 9, w - 18, h - 18, 12); ctx.stroke();
 
-      const name = `${team.name} ${left ? '타자' : '투수'}`;
+      const name = left ? `${team.name} 타자` : foe.name;
       ctx.font = `26px ${FONT}`;
       const nw = ctx.measureText(name).width + 44, nx = left ? x + 34 : x + w - 34 - nw;
       this._panel(nx, y - 26, nw, 50, team.color, 10);
@@ -330,7 +335,7 @@
       ctx.fillStyle = CREAM; ctx.strokeStyle = INK; ctx.lineWidth = 3.5; ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(x + 2, y + 22); ctx.lineTo(x - 18, y + 33); ctx.lineTo(x + 2, y + 44); ctx.fill(); ctx.stroke();
       ctx.fillRect(x + 1.5, y + 20, 5, 26);
-      const [a, b] = bunting ? ['번트 자세', touch ? '배트를 댈 곳을 누르세요' : '공 높이에 배트를 맞추세요'] : touch ? ['터치 = 스윙', '공이 올 곳을 누르세요!'] : ['좌클릭 = 스윙', '공이 다 왔을 때 클릭!'];
+      const [a, b] = bunting ? ['번트 자세', touch ? '배트를 댈 곳을 누르세요' : '배트를 공 높이에 · 풀려면 B'] : touch ? ['터치 = 스윙', '공이 올 곳을 누르세요!'] : ['좌클릭 = 스윙', '공이 다 왔을 때 클릭!'];
       const mouse = !touch && !bunting, tx = x + (mouse ? 58 : 22);
       if (mouse) this._mouse(x + 32, y + 33, 'left', 1.25);
       this._text(a, tx, y + 24, 25, INK, 'left', 236 - (tx - x) - 12);
@@ -351,6 +356,25 @@
       ctx.stroke();
       ctx.strokeStyle = 'rgba(29,19,48,.45)'; ctx.lineWidth = 6; ctx.strokeRect(a.x, a.y, w, h);
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(a.x, a.y, w, h);
+    }
+
+    /** 포수 미트. 공을 받기 직전부터 보이고, 받은 뒤에는 공이 미트 안에 들어 있다. */
+    mitt(m, holding) {
+      const { ctx } = this, p = this.cam.project(m), r = 0.15 * p.s;
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.65 * m.shown; ctx.translate(p.x, p.y); ctx.lineJoin = 'round';
+      const shape = () => { // 엄지가 왼쪽에 붙은 둥근 포수 미트(투수 쪽을 향한 손바닥 면)
+        ctx.beginPath(); ctx.ellipse(r * 0.08, 0, r, r * 0.92, 0, 0, 7);
+        ctx.moveTo(-r * 0.62, r * 0.25); ctx.ellipse(-r * 0.86, r * 0.12, r * 0.34, r * 0.5, -0.5, 0, 7);
+      };
+      ctx.fillStyle = '#a85e28'; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(2.5, r * 0.12); shape(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6b3717'; ctx.beginPath(); ctx.ellipse(r * 0.1, r * 0.06, r * 0.56, r * 0.5, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#ffcf9a'; ctx.lineWidth = Math.max(1.2, r * 0.05);
+      ctx.beginPath(); for (const a of [-0.9, -0.3, 0.3, 0.9]) { ctx.moveTo(Math.cos(a + 1.57) * r * 0.95 + r * 0.08, -Math.sin(a + 1.57) * r * 0.87); ctx.lineTo(Math.cos(a + 1.57) * r * 0.72 + r * 0.08, -Math.sin(a + 1.57) * r * 0.66); } ctx.stroke();
+      if (holding) {
+        const br = 0.037 * 1.6 * p.s;
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(r * 0.1, r * 0.04, br, 0, 7); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     reticle(aim, pressed) {

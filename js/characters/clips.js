@@ -75,6 +75,30 @@
       ],
     },
 
+    // 포수: 쪼그려 앉아 미트를 내민다. 미트는 Actor가 조준점(aim)으로 옮긴다
+    catcherSet: {
+      duration: 2.2, loop: true, still: true,
+      keys: [0, 1.1, 2.2].map((t) => key(REST, t, { hipY: t === 1.1 ? 0.455 : 0.465, hipZ: -0.05, lean: 24, headPitch: -16, fLx: -0.36, fLz: 0.1, fRx: 0.36, fRz: 0.1, fLYaw: -32, fRYaw: 32, hLx: -0.12, hLy: 0.86, hLz: 0.5, hRx: 0.3, hRy: 0.55, hRz: 0.16 })),
+    },
+    // 누심: 무릎에 손을 얹고 타구를 지켜본다
+    umpIdle: { duration: 2.6, loop: true, keys: [key(FIELD, 0, { hipY: 0.66, lean: 30, headPitch: -16, hLx: -0.22, hLy: 0.5, hLz: 0.26, hRx: 0.22, hRy: 0.5, hRz: 0.26 })] },
+    // 심판이 타자를 걷어찬다(만화풍). 0.3초에 발이 닿는다
+    kick: {
+      duration: 1.1, next: 'standoff',
+      keys: [
+        key(REST, 0, { hipY: 0.8 }),
+        key(REST, 0.2, { hipY: 0.78, lean: 10, hipZ: -0.06, fRy: 0.3, fRz: -0.3, hLx: -0.45, hLy: 1.0, hRx: 0.45, hRy: 1.0, headPitch: 6 }),
+        key(REST, 0.3, { hipY: 0.82, lean: -22, hipZ: -0.1, fRy: 0.82, fRz: 0.78, fRx: 0.1, hLx: -0.55, hLy: 1.15, hLz: -0.1, hRx: 0.55, hRy: 1.15, hRz: -0.1, headPitch: -4 }),
+        key(REST, 0.55, { hipY: 0.82, lean: -18, hipZ: -0.1, fRy: 0.7, fRz: 0.7, fRx: 0.1, hLx: -0.55, hLy: 1.1, hLz: -0.1, hRx: 0.55, hRy: 1.1, hRz: -0.1 }),
+        key(REST, 1.1, { hipY: 0.8 }),
+      ],
+    },
+    // 심판이 손가락으로 밖을 가리킨다(퇴장 선언)
+    ejectPoint: { duration: 1.4, loop: true, still: true, keys: [0, 0.7, 1.4].map((t) => key(REST, t, { hipY: 0.8, lean: -4, chestYaw: 25, headYaw: 30, hRx: 0.95, hRy: 1.55, hRz: 0.25 + (t === 0.7 ? 0.05 : 0), hLx: -0.3, hLy: 0.85, hLz: 0.05 })) },
+
+    // 포수가 일어나 홈플레이트를 지킨다
+    catcherStand: { duration: 2, loop: true, keys: [key(READY, 0, { hipY: 0.74, lean: 14, fLx: -0.26, fRx: 0.26 })] },
+
     // 번트: 투수 쪽으로 몸을 돌리고 배트를 홈플레이트 위에 눕힌다
     bunt: {
       duration: 1, loop: true, still: true,

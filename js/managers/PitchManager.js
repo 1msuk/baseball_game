@@ -21,6 +21,8 @@
       this.prev = null; // 직전 스텝 위치(연속 충돌 검사용)
       this.pitcher.angry = false;
       this.revealed = false; // 구종은 결과가 나온 뒤에만 공개한다
+      this.framed = null;    // 포수가 미트를 끌어당긴 위치(프레이밍한 공만)
+      this.framedAt = 0;
     }
 
     /** @param {Function} onRelease 공이 손을 떠나는 순간 한 번 호출 */
@@ -50,6 +52,8 @@
 
     /** 홈플레이트 도착 기준 시간차(초). 음수면 아직 도착 전 */
     get offset() { return this.path ? this.t - this.path.duration : -Infinity; }
+    /** 공이 포수 미트에 들어가 보이지 않게 됐는지(판정 시각과는 별개인 화면 표시용) */
+    get inMitt() { return Boolean(this.ball) && this.ball.z <= BB.CONFIG.BALL.mittZ; }
     get progress() { return this.path ? this.t / this.path.duration : 0; }
     get inZone() { return this.path ? BB.PitchTrajectory.inZone(this.path.to) : false; }
     /** 느린 변화구는 피할 시간이 충분했다고 본다. */

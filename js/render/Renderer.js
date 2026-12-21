@@ -59,6 +59,7 @@
           if (game.state === S.RESULT && game.pitch.path && !game.deadBall) this.hud.pitchMark(game.pitch, game.outcome);
         } });
         if (game.state === S.BATTING) items.push({ z: -0.4, draw: () => this.hud.hint(game.pitch, game.diff) });
+        if (game.mitt) items.push({ z: game.mitt.z, draw: () => this.hud.mitt(game.mitt, game.pitch.inMitt) });
       }
       items.sort((a, b) => b.z - a.z);
       for (const it of items) it.draw();

@@ -110,6 +110,20 @@
       return this._score(runs, hit === 4);
     }
 
+    /** 판정을 되돌릴 수 있도록 현재 상황을 복사한다(항의용). */
+    snapshot() {
+      return JSON.parse(JSON.stringify({ balls: this.balls, strikes: this.strikes, outs: this.outs, bases: this.bases, score: this.score, stats: this.stats, over: this.over }));
+    }
+
+    restore(s) { Object.assign(this, JSON.parse(JSON.stringify(s))); }
+
+    /** 타자 퇴장: 아웃 하나를 더하고 다음 타자로 넘어간다. 주자는 그대로다. */
+    eject() {
+      if (this.over || this.inningOver) throw new Error('종료된 이닝에는 퇴장을 처리할 수 없습니다.');
+      this.outs++;
+      this._newBatter();
+    }
+
     _newBatter() { this.balls = 0; this.strikes = 0; }
 
     _score(runs, homeRun = false) {

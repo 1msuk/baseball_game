@@ -10,12 +10,14 @@
   const CATCH_H = 1.35;
 
   class FieldingManager {
-    constructor(fielders, pitcher) {
+    /** @param {BB.Actor} catcher 타구 처리(plan)에는 끼지 않고 홈 송구만 받는다 */
+    constructor(fielders, pitcher, catcher = null) {
       this.crew = [
         ...fielders.map((actor) => ({ actor, field: actor.field })),
         { actor: pitcher, field: BB.PITCHER_FIELD },
       ];
       this.pitcherHome = { ...pitcher.root };
+      this.catcher = catcher && { actor: catcher, field: BB.CATCHER_FIELD };
       this.pool = [0, 1, 2, 3].map((n) => BB.Actors.createRunner(n));
       this.reset([false, false, false]);
     }
@@ -31,14 +33,15 @@
       this.throwBall = null;
       this.batterGone = false;
       this.recovered = false;
-      for (const c of this.crew) {
+      for (const c of this.everyone) {
         const { root } = c.actor;
         c.job = null;
-        c.away = jog && c.field.pos !== '투수' && Math.hypot(root.x - c.field.home.x, root.z - c.field.home.z) > 0.5;
+        c.away = jog && !['투수', '포수'].includes(c.field.pos) && Math.hypot(root.x - c.field.home.x, root.z - c.field.home.z) > 0.5;
         if (c.away) continue;
         if (c.field.pos === '투수') Object.assign(root, this.pitcherHome);
+        else if (c.field.pos === '포수') Object.assign(root, BB.CONFIG.ACTORS.catcher);
         else { root.x = c.field.home.x; root.z = c.field.home.z; root.yaw = Math.PI + Math.atan2(root.x, root.z); }
-        const idle = c.field.pos === '투수' ? 'pitchIdle' : 'fieldIdle';
+        const idle = { 투수: 'pitchIdle', 포수: 'catcherSet' }[c.field.pos] || 'fieldIdle';
         if (c.actor.clipName !== idle) c.actor.play(idle);
       }
       this.runners = [];
@@ -46,8 +49,11 @@
     }
 
     /** 플레이가 끝난 뒤 수비 위치로 복귀 */
+    /** 야수 전원과 포수 */
+    get everyone() { return this.catcher ? [...this.crew, this.catcher] : this.crew; }
+
     jogHome(dt) {
-      for (const c of this.crew) {
+      for (const c of this.everyone) {
         if (!c.away) continue;
         const { root } = c.actor, dx = c.field.home.x - root.x, dz = c.field.home.z - root.z, d = Math.hypot(dx, dz), step = 11 * dt;
         if (d <= step) {
@@ -73,8 +79,12 @@
     start(origin, hit, bases, outs, errorRate = 0, bunt = false) {
       const p = plan(origin, hit, this.crew.map((c) => c.field), bases, outs, { errorRate, bunt });
       this.plan = p;
-      for (const c of this.crew) c.away = false;
+      for (const c of this.everyone) c.away = false;
       this.t = 0;
+      if (this.catcher) { // 공이 맞으면 포수는 마스크를 벗고 일어나 홈플레이트 옆에 선다
+        Object.assign(this.catcher.actor.root, { x: BB.CATCHER_FIELD.home.x, y: 0, z: BB.CATCHER_FIELD.home.z, yaw: 0 });
+        this.catcher.actor.play('catcherStand');
+      }
 
       for (const m of p.moves) {
         const r = m.from === 0 ? this._addRunner(m) : this.runners.find((q) => q.move.from === m.from);
@@ -87,7 +97,11 @@
         const at = p.fumble || p; // 놓친 경우 처음 닿은 지점까지 먼저 달려간다
         c.job = { to: at.point, t0: c.field.react, t1: at.t, done: at.air ? 'catchHigh' : 'scoop' };
         for (const th of p.throws) {
-          if (th.to === 4) { // 포수는 화면에 없으므로 투수가 홈을 커버한다
+          if (th.to === 4 && this.catcher) { // 포수가 홈플레이트 앞으로 나와 받는다
+            const k = this.catcher;
+            if (!k.job) k.job = { to: { x: 0.3, z: 0.5 }, t0: 0.3, t1: Math.max(1.1, Math.min(2, th.t1 - 0.3)), done: 'catcherStand' };
+            th.receiver = k;
+          } else if (th.to === 4) { // 포수가 없으면 투수가 홈을 커버한다
             const pc = this.crew.at(-1);
             if (!pc.job) { pc.job = { to: { x: 0.9, z: 1.6 }, t0: 0.8, t1: Math.max(3, th.t1 - 0.2) }; }
             th.receiver = pc.job && pc !== c ? pc : null;
@@ -123,7 +137,7 @@
       if (!this.plan) return;
       const p = this.plan;
       this.t += dt;
-      for (const c of this.crew) if (c.job) this._runFielder(c);
+      for (const c of this.everyone) if (c.job) this._runFielder(c);
       for (const r of this.runners) this._runRunner(r);
       if (this.t > 0.5) this.batterGone = p.type !== 'foul';
 
@@ -170,7 +184,7 @@
         if (actor.clipName !== 'run' && Math.hypot(dx, dz) > 0.8) actor.play('run');
       } else {
         job.arrived = true;
-        root.yaw = Math.PI + Math.atan2(root.x, root.z); // 홈 쪽을 본다
+        root.yaw = field.pos === '포수' ? 0 : Math.PI + Math.atan2(root.x, root.z); // 홈 쪽을 본다(포수는 내야 쪽)
         actor.play(job.done || 'catchHigh');
       }
     }

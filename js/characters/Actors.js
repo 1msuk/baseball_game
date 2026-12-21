@@ -18,6 +18,11 @@
     ['#e3a878', '#c4824f', '#8a5230'],
     ['#b97a4e', '#925731', '#5f351d'],
   ];
+  const UMP = { // 심판: 남색 셔츠, 회색 바지
+    jersey: ['#40527e', '#24315a', '#131c37'], pants: ['#c3c6d0', '#9498a6', '#62667a'],
+    sleeve: ['#40527e', '#24315a', '#131c37'], cap: ['#3a3f52', '#1f2333', '#0f121c'],
+    sock: ['#40527e', '#24315a', '#131c37'], belt: '#0c0f18', trim: '#24315a', num: '#ffffff', number: '',
+  };
   const SHOE = ['#5a5470', '#2e2942', '#191527'];
   const LEATHER = ['#d98b45', '#a85e28', '#6b3717'];
 
@@ -27,6 +32,22 @@
     createBatter: () => new BB.Actor({
       id: 'batter', role: 'batter', clip: 'batIdle', root: ACTORS.batter,
       look: { ...HOME, skin: SKIN[0], shoe: SHOE, hand: ['#4b4668', '#2c2745', '#171329'], number: '24', helmet: true, hair: '#4a2415', face: 'hero' },
+    }),
+
+    /**
+     * 1루심·3루심은 파울 지역, 2루심은 2루 뒤 잔디에 선다. 타구와 수비 계산에는 끼지 않는다.
+     * 주심은 타석 화면에서 카메라와 타석 사이에 있게 되므로 경기 중에는 그리지 않고, 항의 장면에만 나온다.
+     */
+    createUmpires: () => [[23.5, 16.5], [5.5, 44], [-23.5, 16.5]].map(([x, z], i) => new BB.Actor({
+      id: `umpire${i}`, role: 'umpire', clip: 'umpIdle', phase: i * 0.8,
+      root: { x, y: 0, z, yaw: Math.PI + Math.atan2(x, z), scale: 1.35 },
+      look: { ...UMP, skin: SKIN[i], shoe: SHOE, hair: '#55505e', face: 'simple' },
+    })),
+
+    /** 포수: 원정팀 유니폼에 헬멧, 등번호 2 */
+    createCatcher: () => new BB.Actor({
+      id: 'catcher', role: 'catcher', clip: 'catcherSet', root: ACTORS.catcher,
+      look: { ...AWAY, skin: SKIN[2], shoe: SHOE, glove: LEATHER, number: '2', helmet: true, hair: '#2a1410', face: 'simple' },
     }),
 
     createPitcher: () => new BB.Actor({
@@ -51,9 +72,13 @@
     /** 격투용 두 사람. 만화풍 큰 주먹으로 타격 방향이 잘 보이게 한다. */
     createFighters: () => {
       const make = (id, x, yaw, look) => new BB.Actor({ id, role: 'fighter', clip: 'guard', root: { x, y: 0, z: 4, yaw, scale: 1.15 }, look: { ...look, shoe: SHOE, fist: 0.105 } });
+      const pitcher = make('fightPitcher', 0.6, -1.95, { ...AWAY, skin: SKIN[1], number: '66', hair: '#2a1410', face: 'villain' });
       return {
         player: make('fightBatter', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: '24', helmet: true, hair: '#4a2415', face: 'hero' }),
-        enemy: make('fightPitcher', 0.6, -1.95, { ...AWAY, skin: SKIN[1], number: '66', hair: '#2a1410', face: 'villain' }),
+        enemy: pitcher, // 지금 상대. 장면마다 아래 셋 중 하나로 바뀐다
+        pitcher,
+        catcher: make('fightCatcher', 0.6, -1.95, { ...AWAY, skin: SKIN[2], number: '2', helmet: true, hair: '#2a1410', face: 'villain' }),
+        umpire: make('fightUmpire', 0.6, -1.95, { ...UMP, skin: SKIN[0], hair: '#55505e', face: 'villain', fist: 0.08 }),
       };
     },
 
@@ -76,5 +101,7 @@
   };
 
   /** 투수도 수비에 참여한다. 투구 동작 직후라 반응이 느리다. */
+  // home은 공이 맞은 뒤 포수가 서는 자리(홈플레이트 1루 쪽 뒤). 타석에서는 ACTORS.catcher에 앉아 있다.
+  BB.CATCHER_FIELD = Object.freeze({ pos: '포수', home: Object.freeze({ x: 1.2, z: -0.7 }), react: 0.3, speed: 5.2, reach: 1 });
   BB.PITCHER_FIELD = Object.freeze({ pos: '투수', home: Object.freeze({ x: 0, z: ACTORS.pitcher.z - 1 }), react: 0.75, speed: 4.6, reach: 0.9 });
 })(globalThis.BB = globalThis.BB || {});
