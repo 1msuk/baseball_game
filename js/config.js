@@ -133,7 +133,11 @@
     // window·aimR·hintAt: 난이도 값에 곱하는 배율, lag: 터치 화면의 입력 지연을 감안해 판정에서 빼 주는 시간(초)
     TOUCH: Object.freeze({ window: 1.25, aimR: 1.3, hintAt: 0.4, lag: 0.035 }),
     // 포수 프레이밍(어려움만): 존 경계에서 reach(m) 안쪽으로 빗나간 공을 frame 확률로 스트라이크로 받아 낸다.
-    FRAMING: Object.freeze({ reach: 0.13, hold: 3.4 }),
+    // delay: 판정이 뜬 뒤 항의 버튼이 나오기까지(초), window: 항의할 수 있는 시간(초). 그동안 경기는 기다린다.
+    FRAMING: Object.freeze({ reach: 0.13, delay: 0.9, window: 8 }),
+    // 화면에 보여 주는 구속의 기준. 난이도마다 공이 실제로 날아오는 빠르기(timeScale)가 다르므로
+    // 표시 구속 = 투구 구속 × timeScale ÷ SPEED_REF 로 맞춰, 숫자와 체감 속도가 같이 움직이게 한다.
+    SPEED_REF: 0.64,
     // 태양은 카메라 왼쪽 뒤. 높이 1m당 그림자가 x, z 방향으로 밀리는 거리.
     SUN: Object.freeze({ shadowX: 0.62, shadowZ: 0.5 }),
   });

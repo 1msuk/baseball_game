@@ -327,7 +327,7 @@
       const R = BB.BODY.head, k = this.k;
       const toCam = this._facing(sk.head, sk.headF); // +면 얼굴이 카메라를 향함
       const jaw = V.add(sk.head, V.add(V.mul(sk.headU, -0.07 * k), V.mul(sk.headF, 0.035 * k)));
-      const brim = () => this._brim(sk, look, toCam);
+      const brim = () => { if (!look.mask) this._brim(sk, look, toCam); }; // 포수 헬멧에는 챙이 없다
 
       if (toCam < 0) brim();
       const ears = [-1.5, 1.5].filter((a) => this._facing(this._onHead(sk, a, 0), this._dir(sk, a, 0)) > -0.35);
@@ -343,6 +343,32 @@
       if (toCam > -0.5) this._face(sk, look);
       this._cap(sk, look);
       if (toCam >= 0) brim();
+      if (look.mask && toCam > -0.35) this._cage(sk, look);
+    }
+
+    /**
+     * 포수 마스크: 얼굴 앞에 떠 있는 쇠창살과 테두리 패드, 턱 아래 목 보호대.
+     * 머리 곡면보다 바깥(r)에 그려 얼굴이 창살 사이로 보인다.
+     */
+    _cage(sk, look) {
+      const { ctx } = this, s = this.cam.project(sk.head).s * this.k, r = 1.24;
+      const line = (pts, color, w) => {
+        ctx.beginPath();
+        pts.forEach(([a, e], i) => { const q = this.cam.project(this._onHead(sk, a, e, r)); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+        ctx.strokeStyle = color; ctx.lineWidth = w * s; ctx.stroke();
+      };
+      const arc = (e, a0, a1) => Array.from({ length: 9 }, (_, i) => [a0 + ((a1 - a0) * i) / 8, e]);
+      const col = (a, e0, e1) => Array.from({ length: 7 }, (_, i) => [a, e0 + ((e1 - e0) * i) / 6]);
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      // 테두리 패드(헬멧 색) → 창살(검은 쇠) 순서로 그린다
+      const rim = [...arc(0.42, -0.95, 0.95), ...col(0.95, 0.42, -0.72), ...arc(-0.72, 0.95, -0.95), ...col(-0.95, -0.72, 0.42)];
+      line(rim, INK, 0.075); line(rim, look.cap[0], 0.048);
+      for (const e of [0.12, -0.2, -0.5]) { line(arc(e, -0.9, 0.9), INK, 0.034); line(arc(e, -0.9, 0.9), '#5d6170', 0.018); }
+      for (const a of [-0.3, 0.3]) { line(col(a, 0.4, -0.7), INK, 0.034); line(col(a, 0.4, -0.7), '#5d6170', 0.018); }
+      ctx.restore();
+      // 목 보호대
+      const t = V.add(sk.head, V.add(V.mul(sk.headU, -0.16 * this.k), V.mul(sk.headF, 0.08 * this.k)));
+      this._group([{ pts: this._blob([[t, 0.05], [V.add(t, V.mul(sk.headU, -0.06 * this.k)), 0.045]]), pal: look.cap }]);
     }
 
     _face(sk, look) {

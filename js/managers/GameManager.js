@@ -283,8 +283,8 @@
       const where = inZone ? '스트라이크존 통과' : '스트라이크존 밖';
       const info = swung ? `${last?.why || '스윙이 늦었다'}${inZone ? '' : ' · 존 밖 볼이었다'}`
         : current.course === 'body' ? '몸을 향한 공을 피했다'
-          : framed ? `존 밖 공인데 포수가 미트를 끌어당겼다 · ${this.input.touch ? '항의 버튼' : 'Q 또는 항의 버튼'}으로 항의`
-            : `${where} · ${current.name} ${current.kmh}km/h`;
+          : framed ? '존 밖 공인데 포수가 미트를 끌어당겼다…?'
+            : `${where} · ${current.name} ${current.shownKmh ?? current.kmh}km/h`;
       this.audio.play({ ball: 'ball', walk: 'score', strike: 'strike', strikeout: 'out' }[event]);
       if (event === 'strikeout') { this.batter.play('dejected'); this.pitcher.play('fistPump'); this.audio.play('aww'); }
       const view = {
@@ -294,7 +294,7 @@
         strikeout: [last?.bunt ? '번트 실패 삼진' : swung ? '헛스윙 삼진' : '루킹 삼진', 'bad', 1.9],
       }[event];
       const outcome = { kind: call, event, runs, title: view[0], tone: view[1], hold: view[2] };
-      if (framed) Object.assign(outcome, { framed: true, before, hold: CONFIG.FRAMING.hold });
+      if (framed) Object.assign(outcome, { framed: true, before, hold: CONFIG.FRAMING.delay + CONFIG.FRAMING.window });
       this._show(outcome, info);
     }
 
@@ -324,7 +324,13 @@
       return { name: `${BB.TEAMS.away.name} ${f.enemy === f.catcher ? '포수' : '투수'}`, color: BB.TEAMS.away.color };
     }
 
-    get canProtest() { return this.state === S.RESULT && Boolean(this.outcome?.framed) && !this.protest && this.sm.time > 0.2; }
+    get canProtest() { return this.state === S.RESULT && Boolean(this.outcome?.framed) && !this.protest && this.sm.time > CONFIG.FRAMING.delay; }
+
+    /** 항의할 수 있는 남은 시간(초) */
+    get protestLeft() { return this.canProtest ? Math.max(0, this.outcome.hold - this.sm.time) : 0; }
+
+    /** 항의하지 않고 판정을 받아들인다. 남은 시간을 기다리지 않고 바로 다음 공으로 넘어간다. */
+    _accept() { if (this.canProtest) this._advance(); }
 
     /** 프레이밍 판정에 항의한다. 판정을 되돌린 상태에서 결과가 정해진다. */
     _protest() {
@@ -648,6 +654,7 @@
         return;
       }
       if (ev.type === 'protest') { this._protest(); return; }
+      if (ev.type === 'accept') { this._accept(); return; }
       if (s === S.FIGHT) {
         if (this.eject && this.fight.phase !== 'talk') return; // 발차기 장면은 넘길 수 없다
         if (this.fight.phase === 'talk') { // 좌클릭·Space·버튼은 다음 대사, 우클릭은 건너뛰기
@@ -808,7 +815,8 @@
 
     _syncProtest() {
       const on = this.canProtest && !this.paused;
-      if (this._protestShown !== on) { this._protestShown = on; this.ui.onProtest?.(on); }
+      const left = on ? Math.ceil(this.protestLeft) : 0;
+      if (this._protestShown !== on || this._protestLeft !== left) { this._protestShown = on; this._protestLeft = left; this.ui.onProtest?.(on, left); }
     }
 
     /** 화난 투수의 콧김. 쉬움·보통에서는 고의 투구를 미리 알아챌 단서가 된다. */

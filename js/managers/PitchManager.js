@@ -34,6 +34,7 @@
         release: () => {
           // 실제 손 위치에서 출발하므로 모션과 궤적이 이어진다.
           this.path = new BB.PitchTrajectory(this.current, this.pitcher.sk.armR.hand, diff.timeScale);
+          this.current.shownKmh = Math.round((this.current.kmh * diff.timeScale) / BB.CONFIG.SPEED_REF); // 실제로 날아오는 빠르기
           this.ballInHand = false;
           this.ball = this.path.at(0);
           onRelease();

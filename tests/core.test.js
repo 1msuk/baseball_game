@@ -702,3 +702,11 @@ test('프레이밍: 어려움에서만 일어난다', () => {
   assert.deepEqual([k.easy.frame, k.normal.frame], [0, 0]);
   assert.ok(k.hard.frame > 0 && k.hard.frame < 1);
 });
+
+test('표시 구속: 어려움을 기준으로 실제로 날아오는 빠르기에 비례한다', () => {
+  const D2 = BB.CONFIG.DIFFICULTY, ref = BB.CONFIG.SPEED_REF;
+  assert.equal(ref, D2.hard.timeScale);
+  const shown = (d) => Math.round((150 * D2[d].timeScale) / ref);
+  assert.deepEqual([shown('easy'), shown('normal'), shown('hard')], [98, 122, 150]);
+  assert.ok(BB.CONFIG.FRAMING.window >= 6 && BB.CONFIG.FRAMING.delay < 1.5);
+});

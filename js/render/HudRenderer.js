@@ -83,7 +83,7 @@
         this._text(value, x + 208, y + 24 + i * 29, 20, color, 'right', 150);
       };
       row(0, '구종', p ? p.name : '?', '#fff');
-      row(1, '구속', p ? `${p.kmh} km/h` : '?', GOLD);
+      row(1, '구속', p ? `${p.shownKmh ?? p.kmh} km/h` : '?', GOLD);
       row(2, '코스', p ? p.courseName : '?', '#fff');
     }
 

@@ -23,7 +23,10 @@
       $('btnResume').focus();
     },
     onEject(on) { document.body.toggleAttribute('data-eject', on); }, // 퇴장 장면에는 격투 버튼이 없다
-    onProtest(on) { $('btnProtest').hidden = !on; },
+    onProtest(on, left = 0) {
+      $('protestBox').hidden = !on;
+      if (on) $('protestLeft').textContent = `${left}초 안에 항의할 수 있습니다`;
+    },
     onBunt(on) { $('btnBunt').setAttribute('aria-pressed', String(on)); },
     onMute(muted) {
       $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
@@ -64,6 +67,7 @@
     press('btnBunt', 'bunt');
     press('btnDodge', 'secondary');
     bind('btnProtest', 'protest');
+    bind('btnAccept', 'accept');
     // 터치 기기에서는 큰 버튼 배치로 바꾼다. 마우스를 쓰면 원래 배치로 돌아온다.
     const root = document.documentElement;
     /**

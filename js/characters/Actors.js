@@ -47,7 +47,7 @@
     /** 포수: 원정팀 유니폼에 헬멧, 등번호 2 */
     createCatcher: () => new BB.Actor({
       id: 'catcher', role: 'catcher', clip: 'catcherSet', root: ACTORS.catcher,
-      look: { ...AWAY, skin: SKIN[2], shoe: SHOE, glove: LEATHER, number: '2', helmet: true, hair: '#2a1410', face: 'simple' },
+      look: { ...AWAY, skin: SKIN[2], shoe: SHOE, glove: LEATHER, number: '2', helmet: true, mask: true, hair: '#2a1410', face: 'simple' },
     }),
 
     createPitcher: () => new BB.Actor({
@@ -77,7 +77,7 @@
         player: make('fightBatter', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: '24', helmet: true, hair: '#4a2415', face: 'hero' }),
         enemy: pitcher, // 지금 상대. 장면마다 아래 셋 중 하나로 바뀐다
         pitcher,
-        catcher: make('fightCatcher', 0.6, -1.95, { ...AWAY, skin: SKIN[2], number: '2', helmet: true, hair: '#2a1410', face: 'villain' }),
+        catcher: make('fightCatcher', 0.6, -1.95, { ...AWAY, skin: SKIN[2], number: '2', helmet: true, mask: true, hair: '#2a1410', face: 'villain' }),
         umpire: make('fightUmpire', 0.6, -1.95, { ...UMP, skin: SKIN[0], hair: '#55505e', face: 'villain', fist: 0.08 }),
       };
     },
