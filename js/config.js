@@ -70,27 +70,6 @@
   ].map((talk) => Object.freeze(talk.map(([who, text]) => Object.freeze({ who, text })))));
 
   const lines = (list) => Object.freeze(list.map(([who, text]) => Object.freeze({ who, text })));
-  /** 포수 프레이밍에 항의할 때의 대사. enemy는 각 장면의 상대(포수 또는 심판)다. */
-  BB.PROTEST_TALK = Object.freeze({
-    // 벤치클리어링이 켜져 있으면 심판이 말리지 않고 포수와 붙는다.
-    brawl: lines([
-      ['player', '심판님 이게 우째 스트라이크입니까!!'],
-      ['enemy', '내 미트에 들어왔으면 스트라이크지~ 와?'],
-      ['player', '니 미트질 다 봤다 이 사기꾼아!!'],
-    ]),
-    // 꺼져 있으면 심판이 바로 거절하고 내쫓는다.
-    refused: lines([
-      ['player', '심판님 이게 우째 스트라이크입니까!!'],
-      ['enemy', '내가 틀렸겠냐 괘씸하구만'],
-      ['enemy', '넌 나가라'],
-    ]),
-    // 포수와의 격투에서 지면 심판이 나와 내쫓는다.
-    eject: lines([
-      ['enemy', '내가 틀렸겠냐 괘씸하구만'],
-      ['enemy', '넌 나가라'],
-    ]),
-  });
-
   /** 플레이어가 던질 수 있는 구종. 순서대로 키보드 1~4 */
   BB.ACE_PITCHES = Object.freeze(['fourseam', 'slider', 'curve', 'changeup']);
 
@@ -135,29 +114,25 @@
     // timeScale: 실제 구속 대비 비행 속도. 150km/h 공은 0.41초 만에 도착해 마우스로 반응할 수 없다.
     // window: 타이밍 허용 오차(초), aimR: 조준 허용 오차(m), hintAt: 도착 지점이 보이기 시작하는 비행 진행률,
     // ring: 도착 시점에 맞춰 줄어드는 원 표시 여부, awayRun: 원정팀이 추가점을 낼 확률
-    // frame: 존 밖 공을 포수가 스트라이크로 속여 받는 확률(경계 근처 공만)
     // error: 야수가 아웃을 잡을 공을 놓치는 기본 비율
     // inside: 몸쪽 공 비중, wild: 실수로 몸에 향하는 비율, bean: 고의로 몸을 겨냥하는 기본 비율
     // bat: 플레이어가 투수일 때 상대 타자 AI. zone/chase 존 안·밖 공에 스윙할 확률, sdT 타이밍 오차(초), sdA 조준 오차(m),
     //      misread 변화구 꺾임을 못 읽는 정도(0~1), dodge 몸쪽 공을 피하려는 확률, ctrl 플레이어 투구의 제구 오차(m)
     // fight: windup 공격 예고 시간, rest 공격 간격, evade 기본 회피율, learn 패턴 학습 강도, feint 엇박자 비율, damage 피해 배율
     DIFFICULTY: Object.freeze({
-      easy: Object.freeze({ label: '쉬움', timeScale: 0.42, kmh: -6, breaking: 0.3, zoneRate: 0.7, spread: 0.7, window: 0.09, aimR: 0.3, hintAt: 0, ring: true, frame: 0, awayRun: 0.35, error: 0.09, inside: 0.8, wild: 0.012, bean: 0.022,
+      easy: Object.freeze({ label: '쉬움', timeScale: 0.42, kmh: -6, breaking: 0.3, zoneRate: 0.7, spread: 0.7, window: 0.11, aimR: 0.38, hintAt: 0, ring: true, awayRun: 0.35, error: 0.09, inside: 0.8, wild: 0.012, bean: 0.022,
         bat: Object.freeze({ zone: 0.62, chase: 0.34, sdT: 0.075, sdA: 0.16, misread: 0.45, dodge: 0.2, ctrl: 0.025 }),
         fight: Object.freeze({ windup: 0.72, rest: [1.1, 1.9], evade: 0.05, learn: 0.55, feint: 0, damage: 1.1 }) }),
-      normal: Object.freeze({ label: '보통', timeScale: 0.52, kmh: 0, breaking: 0.48, zoneRate: 0.6, spread: 1, window: 0.07, aimR: 0.23, hintAt: 0.3, ring: false, frame: 0, awayRun: 0.45, error: 0.06, inside: 1.1, wild: 0.018, bean: 0.035,
+      normal: Object.freeze({ label: '보통', timeScale: 0.52, kmh: 0, breaking: 0.48, zoneRate: 0.6, spread: 1, window: 0.082, aimR: 0.28, hintAt: 0.3, ring: false, awayRun: 0.45, error: 0.06, inside: 1.1, wild: 0.018, bean: 0.035,
         bat: Object.freeze({ zone: 0.7, chase: 0.27, sdT: 0.062, sdA: 0.13, misread: 0.32, dodge: 0.35, ctrl: 0.04 }),
         fight: Object.freeze({ windup: 0.54, rest: [0.6, 1.2], evade: 0.12, learn: 0.8, feint: 0.35, damage: 1.2 }) }),
-      hard: Object.freeze({ label: '어려움', timeScale: 0.64, kmh: 5, breaking: 0.65, zoneRate: 0.5, spread: 1.25, window: 0.055, aimR: 0.18, hintAt: 0.5, ring: false, frame: 0.45, awayRun: 0.5, error: 0.035, inside: 1.6, wild: 0.024, bean: 0.055,
+      hard: Object.freeze({ label: '어려움', timeScale: 0.64, kmh: 5, breaking: 0.65, zoneRate: 0.5, spread: 1.25, window: 0.058, aimR: 0.19, hintAt: 0.5, ring: false, awayRun: 0.5, error: 0.035, inside: 1.6, wild: 0.024, bean: 0.055,
         bat: Object.freeze({ zone: 0.76, chase: 0.2, sdT: 0.052, sdA: 0.11, misread: 0.2, dodge: 0.5, ctrl: 0.055 }),
         fight: Object.freeze({ windup: 0.4, rest: [0.3, 0.8], evade: 0.2, learn: 0.9, feint: 0.7, damage: 1.6 }) }),
     }),
     // 터치 보정. 손가락은 굵고 화면까지 옮기는 시간이 걸린다.
     // window·aimR·hintAt: 난이도 값에 곱하는 배율, lag: 터치 화면의 입력 지연을 감안해 판정에서 빼 주는 시간(초)
     TOUCH: Object.freeze({ window: 1.25, aimR: 1.3, hintAt: 0.4, lag: 0.035 }),
-    // 포수 프레이밍(어려움만): 존 경계에서 reach(m) 안쪽으로 빗나간 공을 frame 확률로 스트라이크로 받아 낸다.
-    // delay: 판정이 뜬 뒤 항의 버튼이 나오기까지(초), window: 항의할 수 있는 시간(초). 그동안 경기는 기다린다.
-    FRAMING: Object.freeze({ reach: 0.13, delay: 0.9, window: 8 }),
     // 화면에 보여 주는 구속의 기준. 난이도마다 공이 실제로 날아오는 빠르기(timeScale)가 다르므로
     // 표시 구속 = 투구 구속 × timeScale ÷ SPEED_REF 로 맞춰, 숫자와 체감 속도가 같이 움직이게 한다.
     SPEED_REF: 0.64,

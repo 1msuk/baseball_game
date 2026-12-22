@@ -99,8 +99,6 @@
         player: make('fightBatter', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: '24', helmet: true, hair: '#4a2415', face: 'hero' }),
         enemy: pitcher, // 지금 상대. 장면마다 아래 셋 중 하나로 바뀐다
         pitcher,
-        catcher: make('fightCatcher', 0.6, -1.95, { ...AWAY, ...CATCHER_GEAR(AWAY), skin: SKIN[2], number: '2', hair: '#2a1410', face: 'villain' }),
-        umpire: make('fightUmpire', 0.6, -1.95, { ...UMP, skin: SKIN[0], hair: '#55505e', face: 'villain', fist: 0.08 }),
         // 플레이어가 투수일 때: 원태인(왼쪽)과 맞은 원정팀 타자(오른쪽)
         ace: make('fightAce', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: BB.CONFIG.ACE.number, hair: '#221410', face: 'hero', clean: true }),
         awayBatter: make('fightAwayBatter', 0.6, -1.95, { ...AWAY, skin: SKIN[2], number: '51', helmet: true, hair: '#2a1410', face: 'villain' }),

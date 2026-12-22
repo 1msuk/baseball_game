@@ -26,6 +26,12 @@
     },
     foul: (s) => { s.tone({ type: 'square', f0: 330, f1: 320, dur: 0.11, gain: 0.12 }); s.tone({ type: 'square', f0: 247, f1: 240, dur: 0.2, gain: 0.12, delay: 0.13 }); },
     bounce: (s) => s.tone({ f0: 150, f1: 70, dur: 0.07, gain: 0.25 }),
+    shatter: (s) => { // 스크린 유리가 깨지는 소리
+      s.noise({ type: 'highpass', f0: 2600, f1: 5200, dur: 0.5, gain: 0.5 });
+      [2400, 3100, 3800, 2900, 4300].forEach((f, i) => s.tone({ type: 'triangle', f0: f, f1: f * 0.9, dur: 0.12, gain: 0.08, delay: 0.04 + i * 0.05 }));
+      s.noise({ type: 'lowpass', f0: 500, f1: 120, dur: 0.3, gain: 0.5 });
+    },
+    whoosh: (s) => s.noise({ type: 'bandpass', f0: 400, f1: 2600, dur: 0.35, gain: 0.35 }),
     wall: (s) => { s.noise({ type: 'lowpass', f0: 700, f1: 160, dur: 0.18, gain: 0.6 }); },
     strike: (s) => { s.tone({ type: 'square', f0: 392, f1: 388, dur: 0.09, gain: 0.12 }); s.tone({ type: 'square', f0: 523, f1: 520, dur: 0.14, gain: 0.12, delay: 0.09 }); },
     ball: (s) => s.tone({ type: 'triangle', f0: 440, f1: 430, dur: 0.16, gain: 0.2 }),

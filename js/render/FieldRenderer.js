@@ -40,7 +40,8 @@
     }
 
     /** @param {number} excitement 0(평상시)~1(환호). 순서 2 이후 홈런 등에서 높인다. */
-    draw(time, excitement = 0.15) {
+    /** @param {object} tv 중계 스크린에 띄울 경기 정보(drawScreen 참고) */
+    draw(time, excitement = 0.15, tv = null) {
       this._ground();
       const { ctx, cam } = this;
       const depth = F.wallR;
@@ -57,6 +58,7 @@
         put(c, -Math.abs(Math.sin(time * (2.2 + excitement * 5) + i * 1.7)) * (1.5 + excitement * 6));
       });
       put(this.wall);
+      this.drawScreen(tv && { ...tv, time });
       ctx.restore();
       this._groundDetail();
     }
@@ -180,17 +182,109 @@
       g.fillStyle = eye; g.fillRect(x, top, w, base - top + 1);
       g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 2;
       for (let i = 1; i < 14; i++) { g.beginPath(); g.moveTo(x + (w * i) / 14, top + 66); g.lineTo(x + (w * i) / 14, base); g.stroke(); }
-      // 전광판
-      g.fillStyle = '#d62839'; g.fillRect(x, top, w, 60);
-      g.fillStyle = '#a81d35'; g.fillRect(x, top + 50, w, 10);
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = '900 33px "Arial Black", Impact, sans-serif';
-      g.fillStyle = '#5b1426'; g.fillText('BASEBALL BRAWL', x + w / 2 + 2, top + 28, w - 24);
-      g.fillStyle = '#fff6e2'; g.fillText('BASEBALL BRAWL', x + w / 2, top + 25, w - 24);
+      // 중계 대형 스크린(배경막 위). 화면 내용은 매 프레임 drawScreen이 그린다.
+      const sc = { x: x + 10, y: top - 44, w: w - 20, h: 102 };
+      this.screen = sc;
+      g.fillStyle = '#3a2f4e';
+      for (const px of [sc.x + sc.w * 0.2, sc.x + sc.w * 0.8]) g.fillRect(px - 7, sc.y + sc.h, 14, base - sc.y - sc.h);
+      g.fillStyle = INK; g.fillRect(sc.x - 9, sc.y - 9, sc.w + 18, sc.h + 18);
+      g.fillStyle = '#2b2440'; g.fillRect(sc.x - 5, sc.y - 5, sc.w + 10, sc.h + 10);
+      g.fillStyle = '#d62839'; g.fillRect(sc.x + sc.w / 2 - 70, sc.y - 22, 140, 16);
+      g.fillStyle = INK; g.fillRect(sc.x + sc.w / 2 - 70, sc.y - 6, 140, 2);
+      g.font = '900 12px "Arial Black", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#fff6e2'; g.fillText('BASEBALL BRAWL TV', sc.x + sc.w / 2, sc.y - 14);
       // 폴대
       for (const a of [-Math.PI / 4, Math.PI / 4]) {
         const p = this._far(a, R, 0), q = this._far(a, R, 16);
         g.strokeStyle = '#ffcf3f'; g.lineWidth = 6; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke();
+      }
+    }
+
+    // ───────── 중계 스크린 ─────────
+
+    /**
+     * 대형 스크린의 화면. 원경과 같은 좌표계(굽는 카메라 기준)에서 그리므로 draw()의 변환 안에서 호출한다.
+     * @param {object} tv { away, home, inning, top, balls, strikes, outs, msg, tone, broken, brokeAt, flash, time }
+     */
+    drawScreen(tv) {
+      const { ctx } = this, s = this.screen;
+      if (!s || !tv) return;
+      const { x, y, w, h } = s, t = tv.time;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+      ctx.fillStyle = '#0a0d1f'; ctx.fillRect(x, y, w, h);
+      if (tv.broken) { this._brokenScreen(tv); ctx.restore(); return; }
+      const text = (str, tx, ty, size, color, align = 'center', max) => {
+        ctx.font = `${size}px "Black Han Sans", "Arial Black", sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+        ctx.fillStyle = color; ctx.fillText(str, tx, ty, max);
+      };
+      if (tv.flash) { // 홈런: 화면 전체가 번쩍인다
+        const on = Math.floor(t * 8) % 2 === 0;
+        ctx.fillStyle = on ? '#ffcf3f' : '#d62839'; ctx.fillRect(x, y, w, h);
+        text(tv.flash, x + w / 2, y + h / 2 + 2, 56, on ? '#1d1330' : '#fff6e2', 'center', w - 20);
+      } else {
+        const A = BB.TEAMS.away, H = BB.TEAMS.home, row = y + 24;
+        ctx.fillStyle = A.color; ctx.fillRect(x + 8, y + 8, w * 0.36, 32);
+        ctx.fillStyle = H.color; ctx.fillRect(x + w - 8 - w * 0.36, y + 8, w * 0.36, 32);
+        text(A.name, x + 16, row, 20, '#fff', 'left', w * 0.24);
+        text(String(tv.away), x + 8 + w * 0.36 - 10, row, 26, '#ffcf3f', 'right');
+        text(String(tv.home), x + w - 8 - w * 0.36 + 10, row, 26, '#ffcf3f', 'left');
+        text(H.name, x + w - 16, row, 20, '#fff', 'right', w * 0.24);
+        text(`${tv.inning}회${tv.top ? '초' : '말'}`, x + w / 2, row, 20, '#fff6e2');
+        // 볼카운트
+        const dots = (label, n, max, cx, color) => {
+          text(label, cx, y + 56, 15, '#9aa3c7');
+          for (let i = 0; i < max; i++) {
+            ctx.fillStyle = i < n ? color : '#262b48';
+            ctx.beginPath(); ctx.arc(cx + 14 + i * 13, y + 56, 4.6, 0, 7); ctx.fill();
+          }
+        };
+        dots('B', tv.balls, 3, x + w * 0.2, '#4fd17a'); dots('S', tv.strikes, 2, x + w * 0.45, '#ffcf3f'); dots('O', tv.outs, 2, x + w * 0.68, '#ff5a4d');
+        // 최근 소식 자막
+        ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x, y + 70, w, 32);
+        const live = Math.floor(t * 1.6) % 2 === 0;
+        ctx.fillStyle = live ? '#ff3b4f' : '#7a1f2c'; ctx.beginPath(); ctx.arc(x + 16, y + 86, 5, 0, 7); ctx.fill();
+        text('LIVE', x + 26, y + 86, 13, '#ff8f99', 'left');
+        const tone = { great: '#ffcf3f', good: '#7ee0a0', bad: '#ff8f86', calm: '#e8e3ff' }[tv.tone] || '#e8e3ff';
+        text(tv.msg || '플레이 볼!', x + w / 2 + 18, y + 86, 22, tone, 'center', w - 90);
+      }
+      // 화면 주사선과 유리 반사
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      for (let i = 0; i < h; i += 3) ctx.fillRect(x, y + i, w, 1);
+      const shine = ctx.createLinearGradient(x, y, x + w * 0.5, y + h);
+      shine.addColorStop(0, 'rgba(255,255,255,.14)'); shine.addColorStop(0.5, 'rgba(255,255,255,0)');
+      ctx.fillStyle = shine; ctx.fillRect(x, y, w, h);
+      ctx.restore();
+    }
+
+    /** 공에 맞아 깨진 화면: 금이 간 유리 + 지지직거리는 노이즈 + 신호 없음 */
+    _brokenScreen(tv) {
+      const { ctx } = this, { x, y, w, h } = this.screen, t = tv.time;
+      const cx = x + w * (0.5 + (tv.hitX || 0) * 0.3), cy = y + h * 0.48;
+      const rnd = BB.M.seeded(Math.floor(t * 14));
+      for (let i = 0; i < 70; i++) { // 노이즈 띠
+        const v = 30 + rnd() * 90;
+        ctx.fillStyle = `rgb(${v},${v},${v + 10})`;
+        ctx.fillRect(x + rnd() * w, y + rnd() * h, 6 + rnd() * 40, 1 + rnd() * 3);
+      }
+      ctx.fillStyle = 'rgba(10,13,31,.55)'; ctx.fillRect(x, y, w, h);
+      const since = t - (tv.brokeAt || 0);
+      if (since < 0.25) { ctx.fillStyle = `rgba(255,255,255,${0.9 - since * 3.4})`; ctx.fillRect(x, y, w, h); }
+      // 방사형 금
+      const crack = BB.M.seeded(7);
+      ctx.strokeStyle = 'rgba(230,240,255,.85)'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+      for (let i = 0; i < 13; i++) {
+        let a = (i / 13) * Math.PI * 2 + crack() * 0.4, px = cx, py = cy;
+        ctx.beginPath(); ctx.moveTo(px, py);
+        const len = 30 + crack() * 170;
+        for (let d = 0; d < len; d += 14) { a += (crack() - 0.5) * 0.5; px += Math.cos(a) * 14; py += Math.sin(a) * 14 * 0.6; ctx.lineTo(px, py); }
+        ctx.stroke();
+      }
+      for (const r of [10, 22, 36]) { ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.6, 0, 0, 7); ctx.stroke(); }
+      ctx.fillStyle = '#05060f'; ctx.beginPath(); ctx.ellipse(cx, cy, 9, 6, 0, 0, 7); ctx.fill();
+      if (Math.floor(t * 2) % 2 === 0) {
+        ctx.font = '22px "Black Han Sans", "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffcf3f'; ctx.fillText('신호 없음', x + w * 0.2, y + h - 18);
       }
     }
 

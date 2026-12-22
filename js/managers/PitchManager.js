@@ -21,8 +21,6 @@
       this.prev = null; // 직전 스텝 위치(연속 충돌 검사용)
       this.pitcher.angry = false;
       this.revealed = false; // 구종은 결과가 나온 뒤에만 공개한다
-      this.framed = null;    // 포수가 미트를 끌어당긴 위치(프레이밍한 공만)
-      this.framedAt = 0;
     }
 
     /**

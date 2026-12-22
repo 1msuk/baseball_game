@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <title>BASEBALL BRAWL</title>
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg?v=1.9.0">
 <meta name="claude:search" content="카툰풍 2.5D 야구 아케이드 게임. 타자 뒤쪽 시점에서 날아오는 다섯 구종의 공을 마우스로 조준하고 타이밍에 맞춰 클릭해 친다. 수비수가 공을 쫓고 주자가 달리며 볼넷, 삼진, 병살, 득점을 판정하는 3이닝 경기다. 몸으로 날아오는 공은 피할 수 있고 실수와 고의 사구를 구분한다. 고의 사구면 벤치클리어링이 벌어져 투수와 머리, 상체, 복부를 노리는 만화풍 격투를 한다. 난이도는 세 단계다. 노을빛 구장, 관중석, 중계 화면풍 점수판.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
-<link rel="stylesheet" href="css/style.css?v=1.8.1">
+<link rel="stylesheet" href="css/style.css?v=1.9.0">
 </head>
 <body>
 <main id="stage">
   <canvas id="game" aria-label="타자 뒤쪽에서 투수를 바라보는 야구장 화면"></canvas>
   <div id="title">
-    <h1>BASEBALL<br>BRAWL</h1>
+    <h1 class="logo"><svg class="logo-ball" viewBox="0 0 200 200" aria-hidden="true"><defs> <radialGradient id="logoLeather" cx="38%" cy="32%" r="75%"> <stop offset="0" stop-color="#fffdf5"/><stop offset=".62" stop-color="#f3e7cf"/><stop offset="1" stop-color="#d9c6a2"/> </radialGradient> <clipPath id="logoBall"><circle cx="100" cy="100" r="86"/></clipPath> </defs> <circle cx="100" cy="108" r="88" fill="#1d1330" opacity=".9"/> <circle cx="100" cy="100" r="86" fill="url(#logoLeather)" stroke="#1d1330" stroke-width="9"/> <g clip-path="url(#logoBall)" fill="none" stroke-linecap="round"> <path d="M36 28 C74 64 74 136 36 172" stroke="#d62839" stroke-width="5"/> <path d="M164 28 C126 64 126 136 164 172" stroke="#d62839" stroke-width="5"/> <g stroke="#d62839" stroke-width="4.5"> <path d="M44 44 l14 -4 M52 58 l14 -2 M57 73 l14 0 M59 88 l14 1 M59 104 l14 2 M57 119 l14 3 M53 134 l13 5 M46 148 l12 6"/> <path d="M156 44 l-14 -4 M148 58 l-14 -2 M143 73 l-14 0 M141 88 l-14 1 M141 104 l-14 2 M143 119 l-14 3 M147 134 l-13 5 M154 148 l-12 6"/> </g> </g> <ellipse cx="72" cy="58" rx="22" ry="12" fill="#fff" opacity=".7" transform="rotate(-30 72 58)"/></svg><span>BASEBALL<br>BRAWL</span></h1>
     <div id="menu">
     <fieldset class="diff">
       <legend>난이도</legend>
@@ -40,11 +41,6 @@
     <button type="button" data-pitch="slider">슬라이더<kbd>2</kbd></button>
     <button type="button" data-pitch="curve">커브<kbd>3</kbd></button>
     <button type="button" data-pitch="changeup">체인지업<kbd>4</kbd></button>
-  </div>
-  <div id="protestBox" hidden>
-    <p id="protestLeft"></p>
-    <button id="btnProtest" type="button">심판에게 항의<kbd>Q</kbd></button>
-    <button id="btnAccept" type="button">넘어가기</button>
   </div>
   <section id="over" class="panel" aria-labelledby="overTitle" hidden>
     <h2 id="overTitle"></h2>
@@ -118,33 +114,34 @@
 </div>
 <!-- ?v= 는 package.json의 version과 같게 올린다. 배포 직후 브라우저에 저장된 이전 파일이 새 파일과 섞이는 것을 막는다. -->
 <!-- 로드 순서 = 의존 순서. file:// 실행을 위해 ES 모듈 대신 일반 스크립트를 사용한다. -->
-<script src="js/config.js?v=1.8.1"></script>
-<script src="js/core/math.js?v=1.8.1"></script>
-<script src="js/core/StateMachine.js?v=1.8.1"></script>
-<script src="js/core/Camera.js?v=1.8.1"></script>
-<script src="js/physics/PitchTrajectory.js?v=1.8.1"></script>
-<script src="js/physics/BattedBall.js?v=1.8.1"></script>
-<script src="js/physics/FieldingPlan.js?v=1.8.1"></script>
-<script src="js/characters/clips.js?v=1.8.1"></script>
-<script src="js/characters/Actor.js?v=1.8.1"></script>
-<script src="js/characters/Actors.js?v=1.8.1"></script>
-<script src="js/physics/HitBox.js?v=1.8.1"></script>
-<script src="js/managers/InputManager.js?v=1.8.1"></script>
-<script src="js/managers/AudioManager.js?v=1.8.1"></script>
-<script src="js/managers/BaseballRules.js?v=1.8.1"></script>
-<script src="js/managers/EnemyAI.js?v=1.8.1"></script>
-<script src="js/managers/StatsManager.js?v=1.8.1"></script>
-<script src="js/managers/PitchManager.js?v=1.8.1"></script>
-<script src="js/managers/BattingManager.js?v=1.8.1"></script>
-<script src="js/managers/FieldingManager.js?v=1.8.1"></script>
-<script src="js/managers/FightManager.js?v=1.8.1"></script>
-<script src="js/render/FieldRenderer.js?v=1.8.1"></script>
-<script src="js/render/CharacterRenderer.js?v=1.8.1"></script>
-<script src="js/render/EffectsRenderer.js?v=1.8.1"></script>
-<script src="js/render/HudRenderer.js?v=1.8.1"></script>
-<script src="js/render/Renderer.js?v=1.8.1"></script>
-<script src="js/managers/GameManager.js?v=1.8.1"></script>
-<script src="js/statsView.js?v=1.8.1"></script>
-<script src="js/main.js?v=1.8.1"></script>
+<script src="js/config.js?v=1.9.0"></script>
+<script src="js/core/math.js?v=1.9.0"></script>
+<script src="js/core/StateMachine.js?v=1.9.0"></script>
+<script src="js/core/Camera.js?v=1.9.0"></script>
+<script src="js/physics/PitchTrajectory.js?v=1.9.0"></script>
+<script src="js/physics/BattedBall.js?v=1.9.0"></script>
+<script src="js/physics/FieldingPlan.js?v=1.9.0"></script>
+<script src="js/characters/clips.js?v=1.9.0"></script>
+<script src="js/characters/Actor.js?v=1.9.0"></script>
+<script src="js/characters/Actors.js?v=1.9.0"></script>
+<script src="js/physics/HitBox.js?v=1.9.0"></script>
+<script src="js/managers/InputManager.js?v=1.9.0"></script>
+<script src="js/managers/AudioManager.js?v=1.9.0"></script>
+<script src="js/managers/BaseballRules.js?v=1.9.0"></script>
+<script src="js/managers/EnemyAI.js?v=1.9.0"></script>
+<script src="js/managers/StatsManager.js?v=1.9.0"></script>
+<script src="js/managers/PitchManager.js?v=1.9.0"></script>
+<script src="js/managers/BattingManager.js?v=1.9.0"></script>
+<script src="js/managers/FieldingManager.js?v=1.9.0"></script>
+<script src="js/managers/FightManager.js?v=1.9.0"></script>
+<script src="js/render/FieldRenderer.js?v=1.9.0"></script>
+<script src="js/render/CharacterRenderer.js?v=1.9.0"></script>
+<script src="js/render/EffectsRenderer.js?v=1.9.0"></script>
+<script src="js/render/HudRenderer.js?v=1.9.0"></script>
+<script src="js/render/CutinRenderer.js?v=1.9.0"></script>
+<script src="js/render/Renderer.js?v=1.9.0"></script>
+<script src="js/managers/GameManager.js?v=1.9.0"></script>
+<script src="js/statsView.js?v=1.9.0"></script>
+<script src="js/main.js?v=1.9.0"></script>
 </body>
 </html>

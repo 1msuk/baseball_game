@@ -18,6 +18,7 @@
       this.chars = new BB.CharacterRenderer(this.ctx, game.camera);
       this.effects = new BB.EffectsRenderer(this.ctx, game.camera);
       this.hud = new BB.HudRenderer(this.ctx, game.camera);
+      this.cutin = new BB.CutinRenderer(this.ctx);
       this.scale = 0;
       this.resize();
       this._ro = new ResizeObserver(() => this.resize());
@@ -40,7 +41,7 @@
     render() {
       const { ctx, game } = this;
       ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-      this.field.draw(game.time, game.excitement);
+      this.field.draw(game.time, game.excitement, game.tv);
 
       const { pitcher, batter, ball } = game, playing = ![S.TITLE, S.GAME_OVER, S.FIGHT].includes(game.state);
       const scene = game.scene;
@@ -72,6 +73,7 @@
         this.hud.draw(game);
         if (!game.defense && !game.batted && !game.outcome?.brawl) this.hud.reticle(game.batting.aim, batter.clipName === 'swing' || game.batting.bunting);
       }
+      if (game.cutin) this.cutin.draw(game.cutin, game.reducedMotion);
       if (game.countdown > 0) this.hud.resumeCount(game.countdown);
     }
 

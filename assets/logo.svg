@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="BASEBALL BRAWL 야구공 로고">
+  <!-- 게임 로고: 실밥이 X자로 엇갈린 만화풍 야구공. 탭 아이콘과 시작 화면에 같이 쓴다. -->
+  <defs>
+    <radialGradient id="leather" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#fffdf5"/><stop offset=".62" stop-color="#f3e7cf"/><stop offset="1" stop-color="#d9c6a2"/>
+    </radialGradient>
+    <clipPath id="ball"><circle cx="100" cy="100" r="86"/></clipPath>
+  </defs>
+  <circle cx="100" cy="108" r="88" fill="#1d1330" opacity=".9"/>
+  <circle cx="100" cy="100" r="86" fill="url(#leather)" stroke="#1d1330" stroke-width="9"/>
+  <g clip-path="url(#ball)" fill="none" stroke-linecap="round">
+    <path d="M36 28 C74 64 74 136 36 172" stroke="#d62839" stroke-width="5"/>
+    <path d="M164 28 C126 64 126 136 164 172" stroke="#d62839" stroke-width="5"/>
+    <g stroke="#d62839" stroke-width="4.5">
+      <path d="M44 44 l14 -4 M52 58 l14 -2 M57 73 l14 0 M59 88 l14 1 M59 104 l14 2 M57 119 l14 3 M53 134 l13 5 M46 148 l12 6"/>
+      <path d="M156 44 l-14 -4 M148 58 l-14 -2 M143 73 l-14 0 M141 88 l-14 1 M141 104 l-14 2 M143 119 l-14 3 M147 134 l-13 5 M154 148 l-12 6"/>
+    </g>
+  </g>
+  <ellipse cx="72" cy="58" rx="22" ry="12" fill="#fff" opacity=".7" transform="rotate(-30 72 58)"/>
+</svg>

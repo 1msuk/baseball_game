@@ -195,11 +195,6 @@
       const { fight } = game;
       if (!fight.player) return;
       if (fight.phase === 'talk') { this._dialogue(fight, game); this._curtain(fight.t); return; }
-      if (game.eject) { // 퇴장 장면에는 체력바가 없다
-        const e = game.eject, t = e.kickAt === null ? -1 : game.sm.time - e.kickAt - 0.9;
-        if (t >= 0) this._banner({ title: '퇴장!', sub: '심판에게 걷어차여 타석에서 쫓겨났다', tone: 'bad', homeRun: true }, t);
-        return;
-      }
       this._hpBar(40, game.hero.name, fight.player, BB.TEAMS.home.color, false);
       this._hpBar(1240, game.foe.name, fight.enemy, game.foe.color, true);
       if (fight.active) {
@@ -210,7 +205,7 @@
         this._cooldown(650, '회피', 1 - fight.player.evadeCd / BB.Fight.TIMING.evadeCd, game.input.touch ? '버튼' : '우클릭');
       }
       if (fight.phase === 'intro') {
-        if (fight.t < 1.25) this._banner({ title: game.protest ? '포수와 한판!' : '벤치클리어링!', sub: game.input.touch ? '상대의 머리, 상체, 복부를 눌러 공격 · 피하기 버튼으로 회피' : '상대의 머리, 상체, 복부를 클릭해 공격 · 오른쪽 클릭으로 회피', tone: 'great' }, fight.t);
+        if (fight.t < 1.25) this._banner({ title: '벤치클리어링!', sub: game.input.touch ? '상대의 머리, 상체, 복부를 눌러 공격 · 피하기 버튼으로 회피' : '상대의 머리, 상체, 복부를 클릭해 공격 · 오른쪽 클릭으로 회피', tone: 'great' }, fight.t);
         else this._banner({ title: '파이트!', sub: '', tone: 'bad', homeRun: true }, fight.t - 1.25);
         if (!fight.talk.length) this._curtain(fight.t);
       }

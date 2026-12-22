@@ -19,8 +19,14 @@
   const RESUME_DELAY = 1.8; // 재개 전 카운트다운(초). 투구 도중 멈췄다가 바로 공이 날아오는 것을 막는다
   const CALL_DELAY = 0.65; // 포구 후 심판이 볼·스트라이크를 선언하기까지(초)
   const PLAY_SPEED = 1.5; // 타구·수비·주루 재생 속도
+  // 타자 교체 장면: 아웃된 타자가 걸어 나가는 곳과 다음 타자가 들어오는 곳(타석 왼쪽, 화면 밖)
+  const EXIT = Object.freeze({ x: -3.6, z: -0.4 });
+  const LINEUP = Object.freeze({ home: ['24', '8', '15', '31', '47', '10', '52', '3', '7'], away: ['51', '9', '33', '4', '27', '12', '44', '6', '19'] });
+  const BATTER_OUT = 2.7, BATTER_IN = 0.75; // 걸어 나가는 속도(m/s)와 들어오는 시간(초)
+  const SCREEN_AZ = 0.15, SCREEN_Y = 15; // 중계 스크린이 걸린 방위각 범위(라디안)와 높이(m)
   const BEAN_X = -0.82; // 이보다 몸쪽을 겨냥하면 위협구(고의 투구)
-  const AI_BAT = BB.CONFIG.DIFFICULTY.normal; // 상대 타자의 타격 판정 기준(window·aimR). 실력 차는 bat 값으로 낸다
+  // 상대 타자의 타격 판정 기준. 플레이어 쪽 난이도 판정을 넓혀도 상대 타자는 그대로 두려고 따로 둔다. 실력 차는 bat 값으로 낸다
+  const AI_BAT = Object.freeze({ window: 0.07, aimR: 0.23 });
   const INVERT = { great: 'bad', good: 'bad', bad: 'good', calm: 'calm' }; // 수비할 때는 좋고 나쁨이 뒤집힌다
   const GRADE_NAME = { perfect: '정타!', good: '좋은 타격', normal: '컨택', weak: '빗맞음' };
 
@@ -55,8 +61,9 @@
       this.catcher = BB.Actors.createCatcher();
       this.fielders = BB.Actors.createFielders();
       this.umpires = BB.Actors.createUmpires();
-      this.protest = null; // 프레이밍 항의 진행 상황 {brawl, before}
-      this.eject = null;   // 퇴장 장면 진행 상황
+      this.jumbo = { broken: false, brokeAt: 0, hitX: 0, flashUntil: 0 }; // 중계 스크린 상태
+      this.cutin = null;  // 홈런 컷인 진행 상황
+      this._tvMsg = null; // 스크린 자막
 
       this.pitch = new BB.PitchManager(this.pitcher, this.ai);
       this.batting = new BB.BattingManager(this.batter, this.camera);
@@ -118,7 +125,7 @@
 
     /** 현재 장면에 그릴 캐릭터 */
     get scene() {
-      if (this.state === S.FIGHT) return this.eject ? [this.fighters.player, this.fighters.enemy] : [...this.bench, this.fighters.player, this.fighters.enemy];
+      if (this.state === S.FIGHT) return [...this.bench, this.fighters.player, this.fighters.enemy];
       const list = [this.pitcher, ...this.umpires, ...this.fielders, ...this.fielding.visibleRunners];
       if (this.batted) list.push(this.catcher); // 타석 화면에서는 미트만 그린다
       if (!this.fielding.batterGone) list.push(this.batter);
@@ -127,23 +134,26 @@
 
     _defineStates() {
       this.sm
-        .on(S.TITLE, { enter: () => { this._freeze = 0; this.boost = 0; this.notice = null; this.rules.reset(); this._dress(); this._clearPlay(); } })
+        .on(S.TITLE, { enter: () => { this._freeze = 0; this.boost = 0; this.notice = null; this.rules.reset(); this._dress(); this._clearPlay(); this._fixScreen(); this._tvMsg = null; } })
         .on(S.READY, {
           enter: (_p, prev) => {
             if (prev === S.TITLE || prev === S.GAME_OVER) {
+              this._fixScreen();
               this.rules.reset();
               this.ai.calm();
               this.boost = 0;
               this._startTop();
             }
             this._clearPlay();
+            const entering = this._nextBatter();
+            if (this.notice) this._tvMsg = { text: this.notice.title, tone: this.notice.tone };
             if (this.defense) { // 수비할 때는 플레이어가 클릭해야 던진다. 안내는 조준을 가리지 않게 잠시 뒤 지운다
               if (this.notice) this.sm.after(2.4, () => { this.notice = null; });
               this._syncDefense();
               return;
             }
             // 투구 간격도 무작위라 리듬만으로 타이밍을 맞출 수 없다.
-            const wait = (this.notice ? 2.4 : 0.9) + Math.random() * 1.1;
+            const wait = Math.max((this.notice ? 2.4 : 0.9) + Math.random() * 1.1, entering ? BATTER_IN + 0.35 : 0);
             this.sm.after(wait, () => this.sm.go(S.PITCHING));
           },
           exit: () => { this.notice = null; if (this.boost > 0) this.boost--; },
@@ -174,7 +184,6 @@
               // 공이 미트에 꽂히는 소리가 먼저 나고, 한 박자 뒤에 판정이 뜬다.
               this.pitch.caught = true;
               this.batting.closed = true;
-              if (!this.defense) this._frame();
               this.audio.play('catch');
               this.sm.after(CALL_DELAY, () => this._ballCaught());
             }
@@ -190,8 +199,11 @@
         .on(S.RESULT, {
           enter: (outcome) => {
             this.outcome = outcome;
+            this._tvMsg = { text: outcome.title, tone: outcome.tone };
             this.buntOn = false; // 번트는 투구마다 다시 정한다
             if (outcome.kind === 'hitByPitch') this._stageHit(outcome);
+            if (this._batterOut(outcome)) this._swap = true; // 다음 READY에서 새 타자가 걸어 들어온다
+            if (outcome.event === 'strikeout') this.sm.after(0.55, () => { this.batter.play('walkSad'); this._leaving = true; });
             this.sm.after(outcome.hold || 1.5, () => {
               if (outcome.beaned) this.ai.calm(); // 한 번 맞히고 나면 긴장이 풀린다
               if (outcome.brawl && this.brawlOn) this.sm.go(S.FIGHT);
@@ -204,11 +216,7 @@
           enter: () => {
             this._clearPlay();
             this._fightSlow = 0;
-            if (this.protest && !this.protest.brawl) { this._startEject(BB.PROTEST_TALK.refused); return; } // 심판이 바로 거절한다
-            if (this.protest) { // 벤치클리어링이 켜져 있으면 포수와 붙는다
-              this.fighters.enemy = this.fighters.catcher;
-              this.fight.start(this.diff, BB.PROTEST_TALK.brawl);
-            } else if (this.defense) { // 원태인이 맞힌 원정팀 타자와 붙는다
+            if (this.defense) { // 원태인이 맞힌 원정팀 타자와 붙는다
               this.fighters.player = this.fighters.ace;
               this.fighters.enemy = this.fighters.awayBatter;
               this._defTalk = BB.FightManager.pickTalk(BB.DEFENSE_TALKS, this._defTalk);
@@ -230,8 +238,6 @@
             this.fighters.enemy = this.fighters.pitcher;
             this.fighters.player = this._batterFighter;
             this.fighters.player.root.y = 0;
-            this.protest = null; this.eject = null;
-            this.ui.onEject?.(false);
           },
         })
         .on(S.GAME_OVER, {
@@ -243,6 +249,95 @@
         });
     }
 
+    // ───────── 중계 스크린과 홈런 연출 ─────────
+
+    /** 중계 스크린에 띄울 정보 */
+    get tv() {
+      const r = this.rules, j = this.jumbo;
+      return {
+        away: r.score.away, home: r.score.home, inning: r.inning, top: r.top, balls: r.balls, strikes: r.strikes, outs: r.outs,
+        msg: this._tvMsg?.text, tone: this._tvMsg?.tone, broken: j.broken, brokeAt: j.brokeAt, hitX: j.hitX,
+        flash: j.flashUntil > this.time ? 'HOME RUN!!' : null,
+      };
+    }
+
+    _fixScreen() {
+      this.jumbo = { broken: false, brokeAt: 0, hitX: 0, flashUntil: 0 };
+      this.cutin = null;
+      if (this._cutinShown) { this._cutinShown = false; this.ui.onCutin?.(false); }
+    }
+
+    /**
+     * 홈런 연출. 가운데(스크린 쪽)로 넘어가면 공이 스크린을 깨뜨리고, 다른 방향이면 스크린이 HOME RUN으로 번쩍인다.
+     * 어느 쪽이든 잠시 뒤 애니메이션풍 컷인으로 홈런 타자를 비춘다.
+     */
+    _homerCinema() {
+      const p = this.batted.p, az = Math.atan2(p.x, p.z), smash = Math.abs(az) < SCREEN_AZ;
+      if (smash) {
+        this.jumbo = { ...this.jumbo, broken: true, brokeAt: this.time, hitX: az / SCREEN_AZ };
+        const R = CONFIG.FIELD.wallR, at = { x: Math.sin(az) * R, y: SCREEN_Y, z: Math.cos(az) * R };
+        this.effects.burst(at, 'perfect'); this.effects.sparks(at); this.effects.dust(at, 14);
+        this.audio.play('shatter');
+        if (!this.reducedMotion) this.camera.shake(12);
+      } else this.jumbo.flashUntil = this.time + 3.2;
+      const side = this.defense ? 'away' : 'home';
+      this.cutin = {
+        t: 0, delay: smash ? 0.75 : 0.5, dur: 2.6, allowed: this.defense,
+        look: this.batter.looks[side], team: BB.TEAMS[side], number: this.batter.looks[side].number,
+        dist: Math.round(BB.BattedBall.predict({ x: 0, y: 0.8, z: 0 }, this.swing.hit).distance),
+      };
+      this.sm.after(this.cutin.delay - 0.05, () => this.audio.play('whoosh'));
+    }
+
+    /** 컷인이 끝날 때까지 남은 시간(초) */
+    get cutinLeft() { return this.cutin ? Math.max(0, this.cutin.delay + this.cutin.dur - this.cutin.t) : 0; }
+
+    /** 타자가 아웃돼 타석을 떠나는 결과인지(삼진, 뜬공·땅볼·병살 아웃) */
+    _batterOut(o) {
+      return o.event === 'strikeout' || (o.kind === 'play' && ['fly', 'groundOut', 'doublePlay'].includes(o.event));
+    }
+
+    /**
+     * 타석이 바뀌었으면 다음 타자의 등번호를 달아 준다. 아웃 뒤라면 새 타자가 타석까지 걸어 들어온다.
+     * @returns {boolean} 걸어 들어오는 중인지
+     */
+    _nextBatter() {
+      const { rules, batter } = this;
+      this._leaving = false;
+      if (rules.pa !== this._pa) {
+        this._pa = rules.pa;
+        const side = this.defense ? 'away' : 'home', list = LINEUP[side];
+        this._order = { ...this._order, [side]: ((this._order?.[side] ?? -1) + 1) % list.length };
+        batter.looks[side].number = list[this._order[side]];
+      }
+      if (!this._swap) { this._entry = null; return false; }
+      this._swap = false;
+      Object.assign(batter.root, { x: EXIT.x, y: 0, z: EXIT.z, yaw: Math.PI / 2 });
+      batter.play('walkIn');
+      this._entry = { t: 0 };
+      return true;
+    }
+
+    /** 타자 교체 장면의 움직임(아웃된 타자 퇴장, 다음 타자 입장) */
+    _stepBatter(dt) {
+      const r = this.batter.root, home = CONFIG.ACTORS.batter;
+      if (this._leaving) { // 화면 밖으로 걸어 나간다
+        const dx = EXIT.x - r.x, dz = EXIT.z - r.z, d = Math.hypot(dx, dz);
+        r.yaw = Math.atan2(dx, dz);
+        if (d > 0.05) { const k = Math.min(1, (BATTER_OUT * dt) / d); r.x += dx * k; r.z += dz * k; }
+      } else if (this._entry) {
+        const e = this._entry;
+        e.t += dt;
+        const k = Math.min(1, e.t / BATTER_IN);
+        r.x = EXIT.x + (home.x - EXIT.x) * k; r.z = EXIT.z + (home.z - EXIT.z) * k;
+        r.yaw = k < 1 ? Math.atan2(home.x - EXIT.x, home.z - EXIT.z) : home.yaw;
+        if (k >= 1) { this._entry = null; this.batter.play('batIdle'); }
+      }
+    }
+
+    /** 새 타자가 아직 타석에 들어오는 중인지 */
+    get entering() { return Boolean(this._entry); }
+
     _clearPlay() {
       this.pitch.reset();
       this.batting.reset();
@@ -251,6 +346,8 @@
       this.batted = null;
       this.deadBall = null;
       this.outcome = null;
+      this._leaving = false; this._entry = null;
+      Object.assign(this.batter.root, CONFIG.ACTORS.batter);
       if (this.batter.clipName !== 'batIdle') this.batter.play('batIdle');
     }
 
@@ -281,6 +378,7 @@
     _advance() {
       const { rules } = this;
       if (!rules.over && rules.inningOver) {
+        this._fixScreen(); // 공수가 바뀌면 깨진 스크린을 고쳐 둔다
         if (rules.top) { // 수비 끝 → 말 공격
           const runs = rules.score.away - this._awayAtTop;
           if (!rules.endTop()) this.notice = { title: `${rules.inning}회말 공격`, sub: `${rules.inning}회초 ${runs ? `${runs}점 실점` : '무실점'}`, tone: runs ? 'calm' : 'good' };
@@ -321,7 +419,7 @@
      * 공은 고른 지점을 반드시 지나도록 궤적이 만들어진다(PitchTrajectory).
      */
     _throw() {
-      if (this.state !== S.READY || this.sm.time < 0.4) return;
+      if (this.state !== S.READY || this.sm.time < 0.4 || this.entering) return; // 타자가 타석에 들어온 뒤 던진다
       const d = this.diff, { clamp, lerp } = BB.M, aim = this.pitchAim, spec = BB.PITCH_TYPES[this.aceType];
       const Z = CONFIG.ZONE, bean = aim.x < BEAN_X, g = () => this.ai._gauss() * d.bat.ctrl;
       // 위협구는 타자 몸통(x -1.15 ~ -0.88, 무릎~어깨) 안으로 보낸다. 그 밖의 공은 몸에 닿지 않는 몸쪽 끝까지만 간다.
@@ -399,9 +497,7 @@
       const { swung, last } = this.batting, { inZone, current } = this.pitch;
       this.pitch.finish();
       if (!this.defense && current.course !== 'body' && !last?.bunt) this._logPitch(false, swung ? last : null);
-      const framed = Boolean(this.pitch.framed) && !swung;
-      const call = swung ? 'swinging' : inZone || framed ? 'called' : 'ball';
-      const before = framed ? this.rules.snapshot() : null;
+      const call = swung ? 'swinging' : inZone ? 'called' : 'ball';
       const { event, runs } = this.rules.pitch(call);
       // 판정 이유를 존 기준으로 먼저 알려 준다.
       const where = inZone ? '스트라이크존 통과' : '스트라이크존 밖';
@@ -409,7 +505,6 @@
       const info = swung && D ? `헛스윙을 이끌어 냈다${inZone ? '' : ' · 존 밖 유인구'} · ${current.name}`
         : swung ? `${last?.why || '스윙이 늦었다'}${inZone ? '' : ' · 존 밖 볼이었다'}`
         : current.course === 'body' ? '몸을 향한 공을 피했다'
-          : framed ? '존 밖 공인데 포수가 미트를 끌어당겼다…?'
             : `${where} · ${current.name} ${current.shownKmh ?? current.kmh}km/h`;
       this.audio.play({ ball: 'ball', walk: 'score', strike: 'strike', strikeout: 'out' }[event]);
       if (event === 'strikeout') { this.batter.play('dejected'); this.pitcher.play('fistPump'); this.audio.play('aww'); }
@@ -425,97 +520,19 @@
         strikeout: [last?.bunt ? '번트 실패 삼진' : swung ? '헛스윙 삼진' : '루킹 삼진', 'bad', 1.9],
       }[event];
       const outcome = { kind: call, event, runs, title: view[0], tone: view[1], hold: view[2] };
-      if (framed) Object.assign(outcome, { framed: true, before, hold: CONFIG.FRAMING.delay + CONFIG.FRAMING.window });
       this._show(outcome, info);
-    }
-
-    // ───────── 포수 프레이밍과 항의 ─────────
-
-    /**
-     * 어려움에서만: 존 경계 바로 밖으로 들어온 공을 포수가 존 안쪽으로 끌어당겨 받는다.
-     * 스윙·번트·회피한 공과 몸쪽으로 날아온 공에는 하지 않는다.
-     */
-    _frame() {
-      const { pitch, batting } = this, rate = CONFIG.DIFFICULTY[this.diffKey].frame || 0;
-      if (!rate || batting.swung || batting.bunting || batting.dodged || pitch.inZone || pitch.current.course === 'body') return;
-      const Z = CONFIG.ZONE, p = pitch.path.to, m = 0.06;
-      const inside = { x: BB.M.clamp(p.x, -Z.halfW + m, Z.halfW - m), y: BB.M.clamp(p.y, Z.bottom + m, Z.top - m) };
-      const miss = Math.hypot(Math.max(0, Math.abs(p.x) - Z.halfW), Math.max(0, Z.bottom - p.y, p.y - Z.top));
-      if (miss > CONFIG.FRAMING.reach || Math.random() >= rate) return;
-      // 미트는 홈플레이트보다 앞(포수 쪽)에 있으므로 같은 시선 방향으로 옮긴다
-      const s = this.camera.project({ ...inside, z: 0 });
-      pitch.framed = this.camera.unproject(s.x, s.y, CONFIG.BALL.mittZ);
-      pitch.framedAt = this.time;
     }
 
     /** 지금 격투·대화 상대의 이름표 */
     get foe() {
       const f = this.fighters;
-      if (f.enemy === f.umpire) return { name: '심판', color: '#24315a' };
       if (f.enemy === f.awayBatter) return { name: `${BB.TEAMS.away.name} 타자`, color: BB.TEAMS.away.color };
-      return { name: `${BB.TEAMS.away.name} ${f.enemy === f.catcher ? '포수' : '투수'}`, color: BB.TEAMS.away.color };
+      return { name: `${BB.TEAMS.away.name} 투수`, color: BB.TEAMS.away.color };
     }
 
     /** 격투·대화에서 플레이어 쪽 이름표 */
     get hero() {
       return { name: this.fighters.player === this.fighters.ace ? `${CONFIG.ACE.name} (${CONFIG.ACE.number})` : `${BB.TEAMS.home.name} 타자`, color: BB.TEAMS.home.color };
-    }
-
-    get canProtest() { return this.state === S.RESULT && Boolean(this.outcome?.framed) && !this.protest && this.sm.time > CONFIG.FRAMING.delay; }
-
-    /** 항의할 수 있는 남은 시간(초) */
-    get protestLeft() { return this.canProtest ? Math.max(0, this.outcome.hold - this.sm.time) : 0; }
-
-    /** 항의하지 않고 판정을 받아들인다. 남은 시간을 기다리지 않고 바로 다음 공으로 넘어간다. */
-    _accept() { if (this.canProtest) this._advance(); }
-
-    /** 프레이밍 판정에 항의한다. 판정을 되돌린 상태에서 결과가 정해진다. */
-    _protest() {
-      if (!this.canProtest) return;
-      this.protest = { brawl: this.brawlOn, before: this.outcome.before };
-      this.rules.restore(this.outcome.before);
-      this.audio.play('tension');
-      this.sm.go(S.FIGHT);
-    }
-
-    /** 퇴장 장면: 심판의 대사 → 발차기 → 타자가 날아감 → 아웃 처리 */
-    _startEject(talk) {
-      const { fighters } = this;
-      this.eject = { kickAt: null, hit: false, flyV: null };
-      fighters.enemy = fighters.umpire;
-      this.ui.onEject?.(true);
-      fighters.player.root.y = 0;
-      this.fight.start(this.diff, talk, { talkOnly: true });
-      Object.assign(this.camera, this._fightShot());
-    }
-
-    _updateEject(dt) {
-      const e = this.eject, { player, umpire } = this.fighters, t = this.sm.time;
-      if (e.kickAt === null) return;
-      if (!e.hit && t >= e.kickAt + 0.3) {
-        e.hit = true;
-        e.flyV = { x: -6.5, y: 4.2 };
-        player.play('knockout');
-        const p = player.sk.chest;
-        this.effects.burst(p, 'perfect'); this.effects.sparks(p);
-        this.effects.label({ ...p, y: p.y + 0.4 }, '퍽!', '#ffcf3f', 48);
-        if (!this.reducedMotion) this.camera.shake(16);
-        this._freeze = 0.12;
-        this.audio.play('knockout'); this.audio.play('aww');
-      }
-      if (e.flyV) { // 포물선을 그리며 화면 밖으로 날아간다
-        const r = player.root;
-        e.flyV.y -= 9.8 * dt;
-        r.x += e.flyV.x * dt; r.y = Math.max(0, r.y + e.flyV.y * dt);
-        if (r.y === 0 && e.flyV.y < 0) { e.flyV.x *= 0.5; e.flyV.y = Math.abs(e.flyV.y) * 0.3; }
-      }
-      if (t >= e.kickAt + 1.0 && umpire.clipName !== 'ejectPoint' && umpire.clipName !== 'kick') umpire.play('ejectPoint');
-      if (t >= e.kickAt + 3.0 && !e.done) {
-        e.done = true;
-        this.rules.eject();
-        this.audio.play('out');
-        this._show({ kind: 'ejected', event: 'out', runs: 0, title: '퇴장!', tone: 'bad', hold: 1.6 }, '심판에게 항의하다 쫓겨났다 · 아웃');
-      }
     }
 
     // ───────── 몸에 맞는 공 ─────────
@@ -605,11 +622,7 @@
 
     _updateFight(dt) {
       this._fightSlow = Math.max(0, this._fightSlow - dt);
-      for (const e of this.fight.update(this._fightSlow > 0 ? dt * 0.3 : dt)) {
-        if (e.type === 'said') { this.eject.kickAt = this.sm.time + 0.35; this.sm.after(0.35, () => this.fighters.umpire.play('kick')); continue; }
-        this._onFightEvent(e);
-      }
-      if (this.eject) this._updateEject(dt);
+      for (const e of this.fight.update(this._fightSlow > 0 ? dt * 0.3 : dt)) this._onFightEvent(e);
     }
 
     _onFightEvent(e) {
@@ -654,9 +667,9 @@
         case 'done': {
           const win = this.fight.winner === player;
           this.stats.addFight(win);
-          if (win && !this.protest && !this.defense) this.boost = 6; // 타격 보상이라 수비 중 격투에는 없다
+          if (win && !this.defense) this.boost = 6; // 타격 보상이라 수비 중 격투에는 없다
           this.audio.play(win ? 'win' : 'lose');
-          this.ui.onFightEnd({ win, protest: Boolean(this.protest), defense: this.defense, ...this.fight.stats });
+          this.ui.onFightEnd({ win, defense: this.defense, ...this.fight.stats });
           break;
         }
         default: break;
@@ -673,6 +686,7 @@
     /** 득점·공수교대·경기 종료 문구를 덧붙여 결과 상태로 넘긴다. */
     _show(outcome, info) {
       const { rules } = this, extra = [];
+      if (this.cutin) outcome.hold = Math.max(outcome.hold || 1.5, this.cutinLeft + 1.8); // 홈런 컷인이 끝난 뒤 결과를 충분히 보여 준다
       if (this.defense) { // 수비 중: 실점 문구, 투수 AI의 분노는 쌓지 않는다
         if (outcome.runs) extra.push(`${outcome.runs}점 실점`);
         extra.push(info);
@@ -727,7 +741,7 @@
         if (e === 'bounce' && this.batted.bounces < 4) this.effects.dust(this.batted.p, this.batted.bounces === 1 ? 9 : 4);
         if (e === 'bounce' && this.batted.bounces < 3) this.audio.play('bounce');
         if (e === 'wall') { this.audio.play('wall'); this.effects.dust(this.batted.p, 10); if (!this.reducedMotion) this.camera.shake(4); }
-        if (e === 'homerun') { this.effects.confetti(this.batted.p); this.audio.play('homerun'); this.audio.play('cheer', { power: 1 }); }
+        if (e === 'homerun') { this.effects.confetti(this.batted.p); this.audio.play('homerun'); this.audio.play('cheer', { power: 1 }); this._homerCinema(); }
       }
     }
 
@@ -773,6 +787,9 @@
         case 'doublePlay': title = '병살타'; info = plan.home ? `${who} → 홈 → 1루` : `${who} → 2루 → 1루`; tone = 'bad'; break;
         default: throw new Error(`처리되지 않은 타구 결과: ${plan.type}`);
       }
+      // 3아웃이 타자주자 아웃·포스아웃이면 주자가 그보다 먼저 홈을 밟았어도 득점이 아니다(야구 규칙).
+      // 화면에서는 주자가 홈을 밟으므로 점수가 왜 안 올랐는지 결과 문구로 알려 준다.
+      if (!runs && rules.inningOver && plan.moves.some((m) => !m.out && m.to === 4)) info = `${info} · 3아웃이 먼저라 홈인 무효`;
       if (swing.bunt) {
         const moved = plan.moves.some((m) => m.from > 0 && !m.out && m.to > m.from);
         if (plan.type === 'hit') title = '번트 안타!';
@@ -810,10 +827,7 @@
         if (ev.type === 'title') this.sm.go(S.TITLE);
         return;
       }
-      if (ev.type === 'protest') { this._protest(); return; }
-      if (ev.type === 'accept') { this._accept(); return; }
       if (s === S.FIGHT) {
-        if (this.eject && this.fight.phase !== 'talk') return; // 발차기 장면은 넘길 수 없다
         if (this.fight.phase === 'talk') { // 좌클릭·Space·버튼은 다음 대사, 우클릭은 건너뛰기
           if (ev.type === 'secondary' && !ev.key) this.fight.skipTalk();
           else if (['primary', 'secondary', 'start'].includes(ev.type)) this.fight.advanceTalk();
@@ -842,13 +856,6 @@
     /** 격투를 마치고 맞았던 타자가 1루에 나간 상황 그대로 경기를 재개한다. */
     _leaveFight() {
       const win = this.fight.winner === this.fight.player;
-      if (this.protest && !win) { this.ui.onFightEnd(null); this._startEject(BB.PROTEST_TALK.eject); return; } // 지면 심판이 내쫓는다
-      if (this.protest) { // 이기면 항의가 받아들여져 1루로 나간다
-        const runs = this.rules.awardFirst();
-        this._advance();
-        if (this.state === S.READY) this.notice = { title: '항의 성공!', sub: `타자 1루 출루${runs ? ` · ${runs}점 득점` : ''}`, tone: 'great' };
-        return;
-      }
       const defense = this.defense;
       this._advance();
       if (this.state === S.READY && win && !defense) {
@@ -940,13 +947,15 @@
         this._freeze -= dt;
       } else {
         this.sm.update(dt);
+        this._stepBatter(dt);
+        if (this.cutin) { this.cutin.t += dt; if (this.cutin.t > this.cutin.delay + this.cutin.dur) this.cutin = null; }
+        if (Boolean(this.cutin) !== this._cutinShown) { this._cutinShown = Boolean(this.cutin); this.ui.onCutin?.(this._cutinShown); }
         for (const a of this.scene) a.update(dt);
         if (this.fielding.batterGone) this.batter.update(dt);
       }
       this._syncBunt();
       if (!this.defense) this.batting.update(this.input.pointer); // 수비 중에는 상대 타자 AI가 조준한다
       this._aimMitt(dt);
-      this._syncProtest();
       this._syncDefense();
       if (!this.defense && this.batter.clipName === 'swing' && this.batter.clipTime < 0.13) this.batter.aim = { ...this.batting.aim };
       this.excitement += ((this.outcome?.homeRun || this.rules.over || this.state === S.FIGHT ? 1 : this.outcome?.runs ? 0.8 : this.batted ? 0.4 : 0.15) - this.excitement) * dt * 1.5;
@@ -975,19 +984,9 @@
       const center = this.defense ? { ...aimAt(pitch.current.target), z: zm } : { x: 0, y: 0.8, z: zm };
       const u = 1 - zm / pitch.path.from.z, catchAt = pitch.path.at(u * pitch.path.duration);
       const w = pitch.caught || pitch.inMitt ? 1 : BB.M.clamp((pitch.progress - 0.72) / 0.22, 0, 1);
-      let want = { x: center.x + (catchAt.x - center.x) * w, y: center.y + (catchAt.y - center.y) * w, z: zm };
-      if (pitch.framed && pitch.caught) { // 프레이밍: 받은 뒤 미트를 존 안쪽으로 슬쩍 당긴다
-        const f = BB.M.clamp((this.time - pitch.framedAt) / 0.3, 0, 1);
-        want = { x: want.x + (pitch.framed.x - want.x) * f, y: want.y + (pitch.framed.y - want.y) * f, z: zm };
-      }
+      const want = { x: center.x + (catchAt.x - center.x) * w, y: center.y + (catchAt.y - center.y) * w, z: zm };
       const prev = this.mitt || center, s = Math.min(1, dt * (pitch.caught ? 30 : 14));
       this.mitt = { x: prev.x + (want.x - prev.x) * s, y: prev.y + (want.y - prev.y) * s, z: zm, shown: this.defense ? 1 : w };
-    }
-
-    _syncProtest() {
-      const on = this.canProtest && !this.paused;
-      const left = on ? Math.ceil(this.protestLeft) : 0;
-      if (this._protestShown !== on || this._protestLeft !== left) { this._protestShown = on; this._protestLeft = left; this.ui.onProtest?.(on, left); }
     }
 
     /** 화난 투수의 콧김. 쉬움·보통에서는 고의 투구를 미리 알아챌 단서가 된다. */

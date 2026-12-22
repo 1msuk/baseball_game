@@ -154,9 +154,17 @@ const judge = (dt, ax, ay, d = D.normal, seed = 3) => new BB.BattingManager(BB.A
 
 test('타격: 타이밍이나 조준이 허용 범위를 벗어나면 헛스윙이다', () => {
   assert.equal(judge(0, 0, 0.8).grade, 'perfect');
-  assert.equal(judge(0.08, 0, 0.8).contact, false);
-  assert.equal(judge(-0.08, 0, 0.8).contact, false);
-  assert.equal(judge(0, 0.3, 0.8).contact, false);
+  assert.equal(judge(0.095, 0, 0.8).contact, false);
+  assert.equal(judge(-0.095, 0, 0.8).contact, false);
+  assert.equal(judge(0, 0.36, 0.8).contact, false);
+});
+
+test('난이도: 타격 허용 범위는 쉬움 > 보통 > 어려움이고, 어려움도 예전(0.055초, 0.18m)보다 조금 넓다', () => {
+  const { easy, normal, hard } = BB.CONFIG.DIFFICULTY;
+  assert.ok(easy.window > normal.window && normal.window > hard.window);
+  assert.ok(easy.aimR > normal.aimR && normal.aimR > hard.aimR);
+  assert.ok(hard.window > 0.055 && hard.window < 0.065 && hard.aimR > 0.18 && hard.aimR < 0.21);
+  assert.ok(normal.window > 0.07 && normal.aimR > 0.23 && easy.window > 0.09 && easy.aimR > 0.3);
 });
 
 test('타격: 빠르면 좌측, 늦으면 우측, 공 아래를 치면 높이 뜬다', () => {
@@ -658,32 +666,6 @@ test('말싸움 유형: 네 가지가 무작위로 고르게 나오고 같은 �
 });
 
 // ───────── 포수·심판·항의 ─────────
-test('항의 규칙: 판정을 되돌릴 수 있고, 퇴장은 아웃 하나로 처리한다', () => {
-  const r = new BB.BaseballRules();
-  r.bases = [true, false, true]; r.pitch('called'); r.pitch('called');
-  const before = r.snapshot();
-  assert.equal(r.pitch('called').event, 'strikeout');
-  assert.deepEqual([r.outs, r.stats.strikeouts], [1, 1]);
-  r.restore(before);
-  assert.deepEqual([r.outs, r.strikes, r.stats.strikeouts, r.bases], [0, 2, 0, [true, false, true]]);
-  r.eject();
-  assert.deepEqual([r.outs, r.strikes, r.balls, r.bases], [1, 0, 0, [true, false, true]]);
-  r.restore(before); r.awardFirst();
-  assert.deepEqual([r.outs, r.bases], [0, [true, true, true]]);
-});
-
-test('퇴장 장면: 대사만 하고 격투는 시작하지 않는다', () => {
-  const f = new BB.FightManager(new BB.EnemyAI(BB.M.seeded(2)), BB.Actors.createFighters());
-  f.start(D.normal, BB.PROTEST_TALK.eject, { talkOnly: true });
-  assert.equal(f.phase, 'talk');
-  for (let i = 0; i < 6; i++) f.advanceTalk();
-  assert.equal(f.phase, 'said');
-  const ev = spin(f, 4);
-  assert.deepEqual(ev.map((e) => e.type).filter((t) => ['said', 'ready', 'begin'].includes(t)), ['said']);
-  assert.equal(f.attack('head'), false);
-  assert.deepEqual(BB.PROTEST_TALK.eject.map((l) => l.text), ['내가 틀렸겠냐 괘씸하구만', '넌 나가라']);
-});
-
 test('포수: 홈 송구는 투수가 아니라 포수가 받는다', () => {
   const fm = new BB.FieldingManager(BB.Actors.createFielders(), BB.Actors.createPitcher(), BB.Actors.createCatcher());
   let homeThrows = 0;
@@ -697,18 +679,11 @@ test('포수: 홈 송구는 투수가 아니라 포수가 받는다', () => {
   assert.ok(homeThrows > 20, String(homeThrows));
 });
 
-test('프레이밍: 어려움에서만 일어난다', () => {
-  const k = BB.CONFIG.DIFFICULTY;
-  assert.deepEqual([k.easy.frame, k.normal.frame], [0, 0]);
-  assert.ok(k.hard.frame > 0 && k.hard.frame < 1);
-});
-
 test('표시 구속: 어려움을 기준으로 실제로 날아오는 빠르기에 비례한다', () => {
   const D2 = BB.CONFIG.DIFFICULTY, ref = BB.CONFIG.SPEED_REF;
   assert.equal(ref, D2.hard.timeScale);
   const shown = (d) => Math.round((150 * D2[d].timeScale) / ref);
   assert.deepEqual([shown('easy'), shown('normal'), shown('hard')], [98, 122, 150]);
-  assert.ok(BB.CONFIG.FRAMING.window >= 6 && BB.CONFIG.FRAMING.delay < 1.5);
 });
 
 // ───────── 투수로 수비하는 초 공격 ─────────

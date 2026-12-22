@@ -53,15 +53,18 @@
 
     runnerIdle: { duration: 2, loop: true, keys: [key(STAND, 0, {})] },
 
+    // 달리기: 상체를 조금 숙이고, 팔꿈치를 굽힌 채 다리와 반대로 앞뒤로 흔든다(손은 몸 가까이).
+    // 한 주기 = 오른발 착지 → 왼다리 앞으로 → 왼발 착지 → 오른다리 앞으로
     run: {
       duration: 0.46, loop: true, still: true,
-      keys: [
-        key(MOVE, 0, { fRz: 0.42, fRy: 0.06, fLz: -0.46, fLy: 0.3, hLz: 0.36, hLy: 1.08, hRz: -0.3, hRy: 0.92, chestYaw: 14 }),
-        key(MOVE, 0.115, { hipY: 0.75, fRz: 0, fLz: 0.08, fLy: 0.34, hLz: 0.1, hLy: 0.92, hRz: 0.08, hRy: 0.9 }),
-        key(MOVE, 0.23, { fLz: 0.42, fLy: 0.06, fRz: -0.46, fRy: 0.3, hRz: 0.36, hRy: 1.08, hLz: -0.3, hLy: 0.92, chestYaw: -14 }),
-        key(MOVE, 0.345, { hipY: 0.75, fLz: 0, fRz: 0.08, fRy: 0.34, hRz: 0.1, hRy: 0.92, hLz: 0.08, hLy: 0.9 }),
-        key(MOVE, 0.46, { fRz: 0.42, fRy: 0.06, fLz: -0.46, fLy: 0.3, hLz: 0.36, hLy: 1.08, hRz: -0.3, hRy: 0.92, chestYaw: 14 }),
-      ],
+      keys: (() => {
+        const L = { hLx: -0.17, hRx: 0.17, fLx: -0.11, fRx: 0.11 };
+        const reachR = { ...L, hipY: 0.79, fRz: 0.44, fRy: 0.04, fLz: -0.42, fLy: 0.26, hLz: 0.3, hLy: 1.08, hRz: -0.2, hRy: 0.86, chestYaw: 10, hipYaw: -6 };
+        const passR = { ...L, hipY: 0.82, fRz: -0.04, fRy: 0, fLz: 0.12, fLy: 0.4, hLz: 0.06, hLy: 0.98, hRz: 0.02, hRy: 0.96, chestYaw: 0 };
+        const reachL = { ...L, hipY: 0.79, fLz: 0.44, fLy: 0.04, fRz: -0.42, fRy: 0.26, hRz: 0.3, hRy: 1.08, hLz: -0.2, hLy: 0.86, chestYaw: -10, hipYaw: 6 };
+        const passL = { ...L, hipY: 0.82, fLz: -0.04, fLy: 0, fRz: 0.12, fRy: 0.4, hRz: 0.06, hRy: 0.98, hLz: 0.02, hLy: 0.96, chestYaw: 0 };
+        return [[0, reachR], [0.115, passR], [0.23, reachL], [0.345, passL], [0.46, reachR]].map(([t, p]) => key(MOVE, t, { lean: 13, headPitch: -2, ...p }));
+      })(),
     },
     catchHigh: { duration: 0.7, next: 'fieldIdle', keys: [key(READY, 0, { hLx: -0.1, hLy: 1.72, hLz: 0.26, hRx: 0.12, hRy: 1.5, hRz: 0.24, headPitch: -22 }), key(READY, 0.3, { hLy: 1.2 }), key(READY, 0.7, {})] },
     scoop: { duration: 0.6, next: 'fieldIdle', keys: [key(FIELD, 0, { hipY: 0.5, lean: 62, hLx: -0.06, hLy: 0.16, hLz: 0.5, hRx: 0.1, hRy: 0.26, hRz: 0.46 }), key(FIELD, 0.22, { hipY: 0.56, lean: 45, hLy: 0.4, hRy: 0.45 }), key(READY, 0.6, {})] },
@@ -82,20 +85,6 @@
     },
     // 누심: 무릎에 손을 얹고 타구를 지켜본다
     umpIdle: { duration: 2.6, loop: true, keys: [key(FIELD, 0, { hipY: 0.66, lean: 30, headPitch: -16, hLx: -0.22, hLy: 0.5, hLz: 0.26, hRx: 0.22, hRy: 0.5, hRz: 0.26 })] },
-    // 심판이 타자를 걷어찬다(만화풍). 0.3초에 발이 닿는다
-    kick: {
-      duration: 1.1, next: 'standoff',
-      keys: [
-        key(REST, 0, { hipY: 0.8 }),
-        key(REST, 0.2, { hipY: 0.78, lean: 10, hipZ: -0.06, fRy: 0.3, fRz: -0.3, hLx: -0.45, hLy: 1.0, hRx: 0.45, hRy: 1.0, headPitch: 6 }),
-        key(REST, 0.3, { hipY: 0.82, lean: -22, hipZ: -0.1, fRy: 0.82, fRz: 0.78, fRx: 0.1, hLx: -0.55, hLy: 1.15, hLz: -0.1, hRx: 0.55, hRy: 1.15, hRz: -0.1, headPitch: -4 }),
-        key(REST, 0.55, { hipY: 0.82, lean: -18, hipZ: -0.1, fRy: 0.7, fRz: 0.7, fRx: 0.1, hLx: -0.55, hLy: 1.1, hLz: -0.1, hRx: 0.55, hRy: 1.1, hRz: -0.1 }),
-        key(REST, 1.1, { hipY: 0.8 }),
-      ],
-    },
-    // 심판이 손가락으로 밖을 가리킨다(퇴장 선언)
-    ejectPoint: { duration: 1.4, loop: true, still: true, keys: [0, 0.7, 1.4].map((t) => key(REST, t, { hipY: 0.8, lean: -4, chestYaw: 25, headYaw: 30, hRx: 0.95, hRy: 1.55, hRz: 0.25 + (t === 0.7 ? 0.05 : 0), hLx: -0.3, hLy: 0.85, hLz: 0.05 })) },
-
     // 포수가 일어나 홈플레이트를 지킨다
     catcherStand: { duration: 2, loop: true, keys: [key(READY, 0, { hipY: 0.74, lean: 14, fLx: -0.26, fRx: 0.26 })] },
 
@@ -155,6 +144,32 @@
       key(BAT, 0.35, { hipY: 0.78, lean: 12, chestYaw: -10, headYaw: -20, headPitch: 30, gx: 0.02, gy: 0.82, gz: 0.3, batYaw: 20, batPitch: -62 }),
       key(BAT, 1.6, { hipY: 0.77, lean: 14, chestYaw: -10, headYaw: -10, headPitch: 34, gx: 0.02, gy: 0.8, gz: 0.3, batYaw: 20, batPitch: -64 }),
       key(BAT, 1.9, {})] },
+    // 타자 교체: 아웃된 타자는 고개를 푹 숙이고 배트를 늘어뜨린 채 터덜터덜, 다음 타자는 고개를 들고 걸어 들어온다.
+    walkSad: {
+      duration: 0.62, loop: true, still: true,
+      keys: [0, 0.155, 0.31, 0.465, 0.62].map((t, i) => key(BAT, t, {
+        hipY: i % 2 ? 0.8 : 0.77, lean: 18, chestYaw: 0, hipYaw: 0, headYaw: 0, headPitch: 36,
+        fLx: -0.12, fRx: 0.12, fLz: [0.26, 0, -0.26, 0, 0.26][i], fRz: [-0.26, 0, 0.26, 0, -0.26][i], fLy: i === 3 ? 0.1 : 0, fRy: i === 1 ? 0.1 : 0,
+        gx: 0.16, gy: 0.74, gz: 0.1, batYaw: 0, batPitch: -78,
+      })),
+    },
+    walkIn: {
+      duration: 0.5, loop: true, still: true,
+      keys: [0, 0.125, 0.25, 0.375, 0.5].map((t, i) => key(BAT, t, {
+        hipY: i % 2 ? 0.82 : 0.79, lean: 6, chestYaw: 0, hipYaw: 0, headYaw: 0, headPitch: -2,
+        fLx: -0.12, fRx: 0.12, fLz: [0.32, 0, -0.32, 0, 0.32][i], fRz: [-0.32, 0, 0.32, 0, -0.32][i], fLy: i === 3 ? 0.14 : 0, fRy: i === 1 ? 0.14 : 0,
+        gx: 0.2, gy: 1.05, gz: 0.08, batYaw: 0, batPitch: 62,
+      })),
+    },
+    // 홈런 컷인: 배트를 하늘로 치켜들고 하늘을 올려다본다
+    hrPose: {
+      duration: 1.2, loop: true, still: true,
+      keys: [0, 0.6, 1.2].map((t) => key(BAT, t, {
+        hipX: 0, hipY: 0.8 + (t === 0.6 ? 0.012 : 0), lean: -6, hipYaw: 0, chestYaw: -8, headYaw: 6, headPitch: 14,
+        fLx: -0.3, fRx: 0.3, fLz: 0.04, fRz: -0.04, fLYaw: -20, fRYaw: 20,
+        gx: 0.5, gy: 1.6, gz: 0.04, batYaw: 10, batPitch: 70,
+      })),
+    },
     fistPump: { duration: 1.3, next: 'pitchIdle', keys: [
       key(SET, 0, {}),
       key(SET, 0.2, { hipY: 0.72, lean: 16, chestYaw: 20, hRx: 0.4, hRy: 1.0, hRz: 0.2, hLx: -0.3, hLy: 0.9, hLz: 0.2 }),
