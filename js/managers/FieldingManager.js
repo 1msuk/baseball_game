@@ -77,7 +77,8 @@
     }
 
     start(origin, hit, bases, outs, errorRate = 0, bunt = false) {
-      const p = plan(origin, hit, this.crew.map((c) => c.field), bases, outs, { errorRate, bunt });
+      // 포수도 타구를 처리한다(홈플레이트 앞 번트·땅볼). 인덱스는 everyone 기준이다.
+      const p = plan(origin, hit, this.everyone.map((c) => c.field), bases, outs, { errorRate, bunt });
       this.plan = p;
       for (const c of this.everyone) c.away = false;
       this.t = 0;
@@ -93,11 +94,15 @@
       }
 
       if (p.fielder !== undefined) {
-        const c = this.crew[p.fielder];
+        const c = this.everyone[p.fielder];
         const at = p.fumble || p; // 놓친 경우 처음 닿은 지점까지 먼저 달려간다
         c.job = { to: at.point, t0: c.field.react, t1: at.t, done: at.air ? 'catchHigh' : 'scoop' };
         for (const th of p.throws) {
-          if (th.to === 4 && this.catcher) { // 포수가 홈플레이트 앞으로 나와 받는다
+          if (th.to === 4 && this.catcher && c === this.catcher) { // 포수가 공을 잡았으면 투수가 홈을 커버한다
+            const pc = this.crew.at(-1);
+            if (!pc.job) pc.job = { to: { x: 0.3, z: 0.6 }, t0: 0.4, t1: Math.max(1.2, th.t1 - 0.25) };
+            th.receiver = pc;
+          } else if (th.to === 4 && this.catcher) { // 포수가 홈플레이트 앞으로 나와 받는다
             const k = this.catcher;
             if (!k.job) k.job = { to: { x: 0.3, z: 0.5 }, t0: 0.3, t1: Math.max(1.1, Math.min(2, th.t1 - 0.3)), done: 'catcherStand' };
             th.receiver = k;
@@ -142,15 +147,15 @@
       if (this.t > 0.5) this.batterGone = p.type !== 'foul';
 
       if (this.loose) { // 놓친 공을 쫓아간다
-        const { root } = this.crew[p.fielder].actor, k = clamp((this.t - p.fumble.t) / (p.t - p.fumble.t), 0, 1);
+        const { root } = this.everyone[p.fielder].actor, k = clamp((this.t - p.fumble.t) / (p.t - p.fumble.t), 0, 1);
         root.x = p.fumble.point.x + (p.point.x - p.fumble.point.x) * k;
         root.z = p.fumble.point.z + (p.point.z - p.fumble.point.z) * k;
       }
       if (p.t !== undefined && this.t >= p.t) {
-        if (p.fumble && !this.recovered) { this.recovered = true; this.crew[p.fielder].actor.play('scoop'); }
-        if (!this.held && !this.throwBall) this.held = this.crew[p.fielder];
+        if (p.fumble && !this.recovered) { this.recovered = true; this.everyone[p.fielder].actor.play('scoop'); }
+        if (!this.held && !this.throwBall) this.held = this.everyone[p.fielder];
         p.throws.forEach((th, i) => {
-          const from = i === 0 ? this.crew[p.fielder] : p.throws[i - 1].receiver;
+          const from = i === 0 ? this.everyone[p.fielder] : p.throws[i - 1].receiver;
           if (!th.wound && this.t >= th.t0 - 0.3 && from) {
             th.wound = true;
             from.actor.root.yaw = Math.atan2(BASES[th.to].x - from.actor.root.x, BASES[th.to].z - from.actor.root.z);

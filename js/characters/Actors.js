@@ -75,7 +75,7 @@
     /** 원정팀 투수(66번)와 플레이어가 수비할 때 등판하는 원태인(18번) */
     createPitcher: () => twoLooks(new BB.Actor({ id: 'pitcher', role: 'pitcher', clip: 'pitchIdle', root: ACTORS.pitcher, look: null }),
       { ...AWAY, skin: SKIN[1], shoe: SHOE, glove: LEATHER, number: '66', hair: '#2a1410', face: 'villain' },
-      { ...HOME, skin: SKIN[0], shoe: SHOE, glove: LEATHER, number: BB.CONFIG.ACE.number, hair: '#221410', face: 'hero' }),
+      { ...HOME, skin: SKIN[0], shoe: SHOE, glove: LEATHER, number: BB.CONFIG.ACE.number, hair: '#221410', face: 'hero', clean: true }),
 
     /** react: 반응 시간(초), speed: m/s, reach: 팔을 뻗는 범위(m). FieldingPlan이 사용한다. */
     createFielders: () => [
@@ -102,7 +102,7 @@
         catcher: make('fightCatcher', 0.6, -1.95, { ...AWAY, ...CATCHER_GEAR(AWAY), skin: SKIN[2], number: '2', hair: '#2a1410', face: 'villain' }),
         umpire: make('fightUmpire', 0.6, -1.95, { ...UMP, skin: SKIN[0], hair: '#55505e', face: 'villain', fist: 0.08 }),
         // 플레이어가 투수일 때: 원태인(왼쪽)과 맞은 원정팀 타자(오른쪽)
-        ace: make('fightAce', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: BB.CONFIG.ACE.number, hair: '#221410', face: 'hero' }),
+        ace: make('fightAce', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: BB.CONFIG.ACE.number, hair: '#221410', face: 'hero', clean: true }),
         awayBatter: make('fightAwayBatter', 0.6, -1.95, { ...AWAY, skin: SKIN[2], number: '51', helmet: true, hair: '#2a1410', face: 'villain' }),
       };
     },

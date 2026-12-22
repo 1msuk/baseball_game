@@ -12,7 +12,7 @@
   const BASES = Object.freeze([{ x: 0, z: 0 }, { x: B, z: B }, { x: 0, z: 2 * B }, { x: -B, z: B }, { x: 0, z: 0 }]);
   const LEG = Math.hypot(B, B);
   const RUN = Object.freeze({ batterDelay: 0.45, batter: 7.6, runner: 7.9, lead: 3, safe: 0.15 });
-  const THROW = Object.freeze({ speed: 31, transfer: 0.9, relay: 0.55 });
+  const THROW = Object.freeze({ speed: 31, transfer: 0.9, relay: 0.55, quick: 0.6 });
   const CATCH_Y = 2.5;
   const FOUL_ROOM = 13; // 파울라인 밖 포구 가능 폭(m)
 
@@ -82,8 +82,22 @@
       return out;
     }
 
-    // ── 땅볼: 1루에서 잡을 수 있으면 아웃 ──
+    // ── 만루 땅볼·번트: 홈 송구가 3루 주자보다 빠르면 홈에서 포스아웃시켜 실점을 막는다 ──
+    // 2아웃이면 어느 베이스든 아웃 하나로 이닝이 끝나 득점이 무효이므로 아래의 1루 승부로 충분하다.
     const first = arrive(1), batterAt1 = runTime(0, 1);
+    // 홈 가까이에서 잡은 공(번트 등)은 태그 없이 홈을 밟게 하면 되므로 송구 준비를 짧게 잡는다.
+    const quick = t + (dist(point, BASES[4]) < 15 ? THROW.quick : THROW.transfer);
+    if (bases[0] && bases[1] && bases[2] && outs < 2 && arrive(4, point, quick) < runTime(3, 4)) {
+      const t4 = toss(4, point, quick), relay = toss(1, BASES[4], t4.t1 + THROW.relay);
+      const moves = on.map((i) => ({ from: i, to: i + 1, out: i === 3 }));
+      const batter = { from: 0, to: 1 };
+      moves.push(batter);
+      const dp = relay.t1 < batterAt1; // 홈 → 1루 병살
+      if (dp) batter.out = true;
+      return { ...base, type: dp ? 'doublePlay' : 'homeOut', home: true, hit: 0, moves, throws: dp ? [t4, relay] : [t4], end: (dp ? relay.t1 : t4.t1) + 0.35 };
+    }
+
+    // ── 땅볼: 1루에서 잡을 수 있으면 아웃 ──
     const force2 = bases[0] && arrive(2) < runTime(1, 2);
     if (first < batterAt1 || force2) {
       // 포스 상황으로 밀려나는 주자만 한 베이스 진루
@@ -127,7 +141,7 @@
     return { ...base, type: 'hit', hit: n, moves, throws: [last], end: Math.max(last.t1, runTime(0, n)) + 0.1 };
   }
 
-  const OUT_TYPES = ['fly', 'groundOut', 'forceOut', 'doublePlay'];
+  const OUT_TYPES = ['fly', 'groundOut', 'forceOut', 'homeOut', 'doublePlay'];
   const FUMBLE = Object.freeze({ time: 1.1, roll: 1.4 }); // 놓친 공을 다시 잡기까지의 시간(초)과 거리(m)
 
   /** 멀리 뛰어가 겨우 닿은 공과 강한 땅볼일수록 놓치기 쉽다. */

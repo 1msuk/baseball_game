@@ -19,6 +19,7 @@
   const RESUME_DELAY = 1.8; // 재개 전 카운트다운(초). 투구 도중 멈췄다가 바로 공이 날아오는 것을 막는다
   const CALL_DELAY = 0.65; // 포구 후 심판이 볼·스트라이크를 선언하기까지(초)
   const PLAY_SPEED = 1.5; // 타구·수비·주루 재생 속도
+  const BEAN_X = -0.82; // 이보다 몸쪽을 겨냥하면 위협구(고의 투구)
   const AI_BAT = BB.CONFIG.DIFFICULTY.normal; // 상대 타자의 타격 판정 기준(window·aimR). 실력 차는 bat 값으로 낸다
   const INVERT = { great: 'bad', good: 'bad', bad: 'good', calm: 'calm' }; // 수비할 때는 좋고 나쁨이 뒤집힌다
   const GRADE_NAME = { perfect: '정타!', good: '좋은 타격', normal: '컨택', weak: '빗맞음' };
@@ -155,6 +156,8 @@
             this.pitch.start(this.diff, this.rules, () => {
               this.audio.play('pitch');
               this._aiPlan = this.defense ? this.ai.planSwing(this.pitch.current, this.pitch.path.to, this.diff, this.rules) : null;
+              // 벤치클리어링을 켜 두었다면 위협구에 타자는 반반 확률로 피하거나 그대로 맞는다(맞으면 격투).
+              if (this._aiPlan && this.pitch.current.intent === 'bean' && this.brawlOn) this._aiPlan.dodge = Math.random() < 0.5;
               this.sm.go(S.BATTING);
             }, chosen);
           },
@@ -320,11 +323,14 @@
     _throw() {
       if (this.state !== S.READY || this.sm.time < 0.4) return;
       const d = this.diff, { clamp, lerp } = BB.M, aim = this.pitchAim, spec = BB.PITCH_TYPES[this.aceType];
-      const Z = CONFIG.ZONE, bean = aim.x < -0.62;
-      const target = { x: clamp(aim.x + this.ai._gauss() * d.bat.ctrl, -1.45, 1.1), y: clamp(aim.y + this.ai._gauss() * d.bat.ctrl, 0.12, 1.85) };
+      const Z = CONFIG.ZONE, bean = aim.x < BEAN_X, g = () => this.ai._gauss() * d.bat.ctrl;
+      // 위협구는 타자 몸통(x -1.15 ~ -0.88, 무릎~어깨) 안으로 보낸다. 그 밖의 공은 몸에 닿지 않는 몸쪽 끝까지만 간다.
+      const target = bean
+        ? { x: clamp(aim.x + g(), -1.15, -0.88), y: clamp(aim.y + g(), 0.5, 1.25) }
+        : { x: clamp(aim.x + g(), -0.72, 1.1), y: clamp(aim.y + g(), 0.12, 1.85) };
       const to = { ...target, z: 0 };
       let course = 'zone';
-      if (target.x < -0.62) course = 'body';
+      if (bean) course = 'body';
       else if (!BB.PitchTrajectory.inZone(to)) {
         const out = { high: target.y - Z.top, low: Z.bottom - target.y, inside: -Z.halfW - target.x, outside: target.x - Z.halfW };
         course = Object.entries(out).sort((a, b) => b[1] - a[1])[0][0];
@@ -522,7 +528,9 @@
       const { pitch, batting, rules } = this, { current } = pitch;
       pitch.finish();
       const call = rules.hitByPitch({
-        swung: batting.swung || batting.bunting, inZone: BB.PitchTrajectory.inZone(point), attempted: batting.dodged, avoidable: pitch.avoidable,
+        // 플레이어가 던진 위협구는 타자가 피할 틈이 없었던 것으로 본다(맞으면 사구 인정).
+        swung: batting.swung || batting.bunting, inZone: BB.PitchTrajectory.inZone(point), attempted: batting.dodged,
+        avoidable: this.defense && current.intent === 'bean' ? false : pitch.avoidable,
       });
       const beaned = current.intent === 'bean' && call.awarded;
       const brawl = beaned && this.brawlOn;
@@ -741,7 +749,7 @@
       }
       const outsBefore = rules.outs;
       const runs = rules.applyPlay(plan);
-      const who = plan.fielder === undefined ? '' : crew[plan.fielder].field.pos;
+      const who = plan.fielder === undefined ? '' : this.fielding.everyone[plan.fielder].field.pos;
       const far = plan.point ? Math.hypot(plan.point.x, plan.point.z) > 52 : false;
       const area = far ? '외야' : '내야';
       const liner = swing.hit.launch < 16;
@@ -761,7 +769,8 @@
         case 'error': title = '실책으로 출루!'; info = `${who} 실책`; break;
         case 'groundOut': title = `${area} 땅볼 아웃`; info = `${who} → 1루 송구`; tone = 'bad'; break;
         case 'forceOut': title = '2루 포스아웃'; info = `${who} → 2루 송구`; tone = 'bad'; break;
-        case 'doublePlay': title = '병살타'; info = `${who} → 2루 → 1루`; tone = 'bad'; break;
+        case 'homeOut': title = '홈 포스아웃'; info = `${who} → 홈 송구 · 실점 저지`; tone = 'bad'; break;
+        case 'doublePlay': title = '병살타'; info = plan.home ? `${who} → 홈 → 1루` : `${who} → 2루 → 1루`; tone = 'bad'; break;
         default: throw new Error(`처리되지 않은 타구 결과: ${plan.type}`);
       }
       if (swing.bunt) {
@@ -959,7 +968,7 @@
       const aimAt = (p) => { const q = this.camera.project({ ...p, z: 0 }); return this.camera.unproject(q.x, q.y, zm); };
       if (this.defense && (this.state === S.READY || this.state === S.PITCHING) && !this.paused) {
         const a = this.state === S.READY ? this.pitchAim : (pitch.current?.target || this.pitchAim);
-        this.mitt = { ...aimAt(a), z: zm, shown: 1, bean: a.x < -0.62, aim: this.state === S.READY };
+        this.mitt = { ...aimAt(a), z: zm, shown: 1, bean: a.x < BEAN_X, aim: this.state === S.READY };
         return;
       }
       if (!pitch.path || this.batted || this.deadBall || ![S.BATTING, S.RESULT].includes(this.state)) { this.mitt = null; return; }

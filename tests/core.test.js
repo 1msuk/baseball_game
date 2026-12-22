@@ -764,3 +764,21 @@ test('상대 타자 AI: 존 안 공에 더 자주 휘두르고, 어려울수록 
   assert.ok(run('hard', body).dodge > run('easy', body).dodge);
   assert.ok(run('normal', mid, 'curve').hit < run('normal', mid).hit); // 변화구는 덜 맞는다
 });
+
+test('수비: 만루 번트·땅볼은 홈 송구가 빠르면 홈에서 포스아웃시켜 실점을 막는다(2사면 1루로)', () => {
+  const loaded = [true, true, true], withC = [...crew, BB.CATCHER_FIELD]; // 실제 경기처럼 포수도 번트를 처리한다
+  const bunt = BB.Fielding.plan({ x: 0, y: 0.8, z: 0.2 }, { speed: 9, launch: -14, spray: 4 }, withC, loaded, 0, { bunt: true });
+  assert.ok(['homeOut', 'doublePlay'].includes(bunt.type), bunt.type);
+  assert.equal(bunt.throws[0].to, 4);
+  assert.ok(bunt.moves.find((m) => m.from === 3).out);
+  const r = rulesWith({ bases: loaded, outs: 0 });
+  assert.equal(r.applyPlay(bunt), 0); // 실점 없음
+  assert.equal(withC[bunt.fielder].pos, '포수');
+  const two = BB.Fielding.plan({ x: 0, y: 0.8, z: 0.2 }, { speed: 9, launch: -14, spray: 4 }, withC, loaded, 2, { bunt: true });
+  assert.notEqual(two.type, 'homeOut');
+  // 3루 주자만 있을 때 번트: 포수가 빨리 잡으면 주자는 홈으로 뛰지 않는다(무리한 득점 시도 없음)
+  const solo = BB.Fielding.plan({ x: 0, y: 0.8, z: 0.2 }, { speed: 9, launch: -14, spray: 4 }, withC, [false, false, true], 0, { bunt: true });
+  assert.equal(solo.moves.find((m) => m.from === 3).to, 3);
+  const grounder = field(18, -10, 0, loaded, 1);
+  assert.ok(['homeOut', 'doublePlay'].includes(grounder.type) && grounder.throws[0].to === 4, grounder.type);
+});

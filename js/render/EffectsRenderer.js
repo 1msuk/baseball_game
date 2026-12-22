@@ -71,15 +71,19 @@
         ctx.fillStyle = `rgba(38,14,62,${0.42 / (1 + p.y * 0.3)})`;
         ctx.beginPath(); ctx.ellipse(g.x, g.y, r * 1.2, r * 0.42, 0, 0, 7); ctx.fill();
       }
+      // 공은 실제보다 크게 그려야 보이지만, 멀어질수록 작아져야 거리감이 산다.
+      // 화면 1m당 픽셀(q.s)에 비례하는 최소 크기를 둬서 가까우면 크게, 100m 밖에서는 2~3px까지 줄어든다.
+      const q = cam.project(p);
+      const minR = batted ? BB.M.clamp(1.6 + q.s * 0.09, 2.2, 5.5) : 3.6;
+      const r = Math.max(minR, BALL.drawR * q.s);
       // 잔상
       for (let i = 1; i < this.trail.length; i++) {
         const a = cam.project(this.trail[i - 1].p), b = cam.project(this.trail[i].p);
         const k = 1 - this.trail[i].age / 0.2;
         ctx.strokeStyle = `rgba(255,255,255,${k * (batted ? 0.6 : 0.3)})`;
-        ctx.lineWidth = Math.max(batted ? 4 : 2, BALL.drawR * b.s * 1.5) * k; ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(batted ? r * 0.75 : 2, BALL.drawR * b.s * 1.5) * k; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       }
-      const q = cam.project(p), r = Math.max(batted ? 5.5 : 3.6, BALL.drawR * q.s);
       ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(q.x, q.y, r + Math.max(1.2, r * 0.14), 0, 7); ctx.fill();
       const g = ctx.createRadialGradient(q.x - r * 0.35, q.y - r * 0.4, r * 0.1, q.x, q.y, r);
       g.addColorStop(0, '#ffffff'); g.addColorStop(0.65, '#f7f1ea'); g.addColorStop(1, '#b9aec6');
