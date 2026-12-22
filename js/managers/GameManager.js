@@ -32,6 +32,7 @@
       this.bench = BB.Actors.createBench();
       this.fight = new BB.FightManager(this.ai, this.fighters);
       this.fight.probe = (region, at) => this._stillThere(region, at);
+      this.ringOn = true;    // 보통·어려움에서도 타이밍 원을 보여 줄지(쉬움은 항상)
       this.brawlOn = false; // 기본은 꺼짐. 꺼져 있으면 고의 사구도 1루 출루로만 처리한다
       let store = null;
       try { store = window.localStorage; } catch { /* 저장소가 막힌 환경 */ }

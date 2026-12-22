@@ -124,8 +124,11 @@
       ctx.beginPath(); ctx.roundRect(x + n - 4, y - 14, 8, 28, 4); ctx.fill(); ctx.stroke();
     }
 
-    /** 도착 지점 표시. 난이도가 높을수록 늦게 나타나 판단 시간이 줄어든다. */
-    hint(pitch, diff) {
+    /**
+     * 도착 지점 표시. 난이도가 높을수록 늦게 나타나 판단 시간이 줄어든다.
+     * 노란 원은 공이 홈플레이트에 닿는 순간 과녁 크기가 되도록 줄어든다(쉬움은 항상, 그 밖에는 ringOn일 때).
+     */
+    hint(pitch, diff, ringOn = false) {
       const u = pitch.progress;
       if (u > 1 || u < diff.hintAt) return;
       const { ctx } = this, p = this.cam.project(pitch.path.to);
@@ -133,7 +136,7 @@
       if (danger) { ctx.fillStyle = 'rgba(214,40,57,.45)'; ctx.beginPath(); ctx.arc(p.x, p.y, 26, 0, 7); ctx.fill(); }
       ctx.strokeStyle = danger ? '#ff5a4d' : 'rgba(255,255,255,.9)'; ctx.lineWidth = danger ? 5 : 3;
       ctx.beginPath(); ctx.arc(p.x, p.y, danger ? 26 : 11, 0, 7); ctx.stroke();
-      if (diff.ring) {
+      if (diff.ring || ringOn) {
         ctx.strokeStyle = 'rgba(255,207,63,.9)';
         ctx.beginPath(); ctx.arc(p.x, p.y, 11 + (1 - u) * 62, 0, 7); ctx.stroke();
       }

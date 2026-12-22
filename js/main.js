@@ -134,6 +134,18 @@
     setBrawl(saved === '1', false); // 기본은 꺼짐. 직접 켠 적이 있으면 켜 둔다
     switches.forEach((c) => c.addEventListener('change', () => setBrawl(c.checked, true)));
 
+    // 타이밍 원: 쉬움에만 있던 노란 원을 보통·어려움에서도 보여 준다. 기본은 켜짐.
+    const RING_KEY = 'baseball-brawl:ring', rings = document.querySelectorAll('[data-ring]');
+    const setRing = (on, save) => {
+      game.ringOn = on;
+      rings.forEach((c) => { c.checked = on; });
+      if (save) try { localStorage.setItem(RING_KEY, on ? '1' : '0'); } catch { /* 저장 실패는 무시 */ }
+    };
+    let ringSaved = null;
+    try { ringSaved = localStorage.getItem(RING_KEY); } catch { /* 저장소가 막힌 환경 */ }
+    setRing(ringSaved !== '0', false);
+    rings.forEach((c) => c.addEventListener('change', () => setRing(c.checked, true)));
+
     const radios = document.querySelectorAll('input[name=diff]');
     const sync = () => radios.forEach((r) => { if (r.checked) game.setDifficulty(r.value); });
     radios.forEach((r) => r.addEventListener('change', sync));
