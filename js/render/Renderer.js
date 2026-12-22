@@ -70,7 +70,7 @@
       if (playing) {
         if (game.showdown) this.hud.showdown(game.showdown, batter, pitcher, game.time);
         this.hud.draw(game);
-        if (!game.batted && !game.outcome?.brawl) this.hud.reticle(game.batting.aim, batter.clipName === 'swing' || game.batting.bunting);
+        if (!game.defense && !game.batted && !game.outcome?.brawl) this.hud.reticle(game.batting.aim, batter.clipName === 'swing' || game.batting.bunting);
       }
       if (game.countdown > 0) this.hud.resumeCount(game.countdown);
     }

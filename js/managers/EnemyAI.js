@@ -85,6 +85,35 @@
       return { type, name: spec.name, kmh, course, courseName: COURSE[course], target, intent: 'normal' };
     }
 
+    // ───────── 플레이어가 투수일 때의 상대 타자 ─────────
+
+    /** 평균 0, 표준편차 1인 정규분포 난수 */
+    _gauss() { return Math.sqrt(-2 * Math.log(this.rnd() + 1e-9)) * Math.cos(2 * Math.PI * this.rnd()); }
+
+    /**
+     * 공이 손을 떠나는 순간 상대 타자가 어떻게 할지 정한다. 실제 판정은 BattingManager.judge가 한다.
+     * 존 안 공에 더 자주 휘두르고, 변화구는 꺾이는 만큼을 덜 읽어 조준이 빗나간다.
+     * @param {{type:string, course:string}} pitch 투구, @param {{x,y}} to 홈플레이트 통과 지점
+     * @returns {{swing:boolean, dodge:boolean, dt?:number, aim?:{x,y,z}}}
+     */
+    planSwing(pitch, to, diff, count = { balls: 0, strikes: 0 }) {
+      const b = diff.bat, spec = BB.PITCH_TYPES[pitch.type];
+      if (pitch.course === 'body' || to.x < -0.62) return { swing: false, dodge: this.rnd() < b.dodge };
+      const inZone = BB.PitchTrajectory.inZone(to);
+      let p = inZone ? b.zone : b.chase;
+      if (count.strikes === 2) p += inZone ? 0.18 : 0.12; // 2스트라이크면 커트하려 든다
+      if (count.balls === 3 && !inZone) p *= 0.5;          // 3볼이면 기다린다
+      if (count.balls === 3 && count.strikes < 2 && inZone) p *= 0.85;
+      if (this.rnd() >= clamp(p, 0, 0.97)) return { swing: false, dodge: false };
+      // 꺾이는 양(bx, by)의 일부를 못 읽어, 직선으로 왔을 때의 위치 쪽으로 조준이 끌려간다.
+      const miss = b.misread * (inZone ? 1 : 1.4);
+      return {
+        swing: true, dodge: false,
+        dt: this._gauss() * b.sdT,
+        aim: { x: to.x - spec.bx * 0.35 * miss + this._gauss() * b.sdA * 0.6, y: to.y - spec.by * 0.22 * miss + this._gauss() * b.sdA, z: 0 },
+      };
+    }
+
     /** 원정팀 공격 한 이닝의 득점. 플레이어가 수비하지 않으므로 자동으로 정한다. */
     simulateTop(diff) {
       let runs = 0;
@@ -133,5 +162,6 @@
     }
   }
 
+  EnemyAI.COURSE = COURSE;
   BB.EnemyAI = EnemyAI;
 })(globalThis.BB = globalThis.BB || {});

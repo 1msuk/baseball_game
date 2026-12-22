@@ -1,7 +1,8 @@
 /**
  * BaseballRules.js - 경기 상황의 단일 소유자이자 규칙 판정기.
  * 화면, 시간, 난수에 의존하지 않으므로 모든 규칙을 단위 테스트로 검증할 수 있다.
- * 플레이어는 홈팀(말 공격)이며 원정팀 공격은 결과 점수만 전달받는다.
+ * 플레이어는 홈팀이다. 말에는 타자로 공격하고, 초에는 투수로 수비하거나(startTop~endTop)
+ * 수비를 건너뛸 때는 원정팀 득점만 전달받는다(playTop).
  */
 (function (BB) {
   'use strict';
@@ -22,7 +23,12 @@
       this.bases = [false, false, false]; // 1루, 2루, 3루
       this.over = false;
       this.stats = { hits: 0, homeRuns: 0, walks: 0, strikeouts: 0, hitByPitch: 0, errors: 0 };
+      // 플레이어가 투수일 때(초) 상대 타선의 기록. 타격 기록과 섞지 않는다.
+      this.pitchStats = { hits: 0, homeRuns: 0, walks: 0, strikeouts: 0, hitByPitch: 0, errors: 0 };
     }
+
+    /** 지금 공격 중인 팀의 기록 */
+    get _st() { return this.top ? this.pitchStats : this.stats; }
 
     get inningOver() { return this.outs >= 3; }
     get regulation() { return INNINGS; }
@@ -41,7 +47,7 @@
       if (kind === 'ball') {
         this.balls++;
         if (this.balls < 4) return { event: 'ball', runs: 0 };
-        this.stats.walks++;
+        this._st.walks++;
         return { event: 'walk', runs: this.awardFirst() };
       }
       // 2스트라이크 이후의 번트 파울은 삼진이다.
@@ -54,7 +60,7 @@
       this.strikes++;
       if (this.strikes < 3) return { event: 'strike', runs: 0 };
       this.outs++;
-      this.stats.strikeouts++;
+      this._st.strikeouts++;
       this._newBatter();
       return { event: 'strikeout', runs: 0 };
     }
@@ -73,7 +79,7 @@
       if (inZone) return { ...this.pitch('called'), awarded: false, reason: '존 안에서 맞아 스트라이크' };
       if (avoidable && !attempted) return { ...this.pitch('ball'), awarded: false, reason: '피하지 않아 사구 불인정' };
       if (this.over || this.inningOver) throw new Error('종료된 이닝에는 투구를 처리할 수 없습니다.');
-      this.stats.hitByPitch++;
+      this._st.hitByPitch++;
       return { event: 'hitByPitch', runs: this.awardFirst(), awarded: true, reason: '타자 1루 출루' };
     }
 
@@ -103,16 +109,16 @@
         next[m.to - 1] = true;
       }
       this.bases = next;
-      if (type === 'error') this.stats.errors++; // 실책 출루는 안타로 세지 않는다
-      if (hit) this.stats.hits++;
-      if (hit === 4) this.stats.homeRuns++;
+      if (type === 'error') this._st.errors++; // 실책 출루는 안타로 세지 않는다
+      if (hit) this._st.hits++;
+      if (hit === 4) this._st.homeRuns++;
       this._newBatter();
       return this._score(runs, hit === 4);
     }
 
     /** 판정을 되돌릴 수 있도록 현재 상황을 복사한다(항의용). */
     snapshot() {
-      return JSON.parse(JSON.stringify({ balls: this.balls, strikes: this.strikes, outs: this.outs, bases: this.bases, score: this.score, stats: this.stats, over: this.over }));
+      return JSON.parse(JSON.stringify({ balls: this.balls, strikes: this.strikes, outs: this.outs, bases: this.bases, score: this.score, stats: this.stats, pitchStats: this.pitchStats, top: this.top, over: this.over }));
     }
 
     restore(s) { Object.assign(this, JSON.parse(JSON.stringify(s))); }
@@ -127,6 +133,7 @@
     _newBatter() { this.balls = 0; this.strikes = 0; }
 
     _score(runs, homeRun = false) {
+      if (this.top) { this.score.away += runs; return runs; } // 원정팀 득점에는 끝내기가 없다
       const lastChance = this.inning >= INNINGS;
       const need = this.score.away - this.score.home + 1;
       if (lastChance && runs >= need) {
@@ -140,8 +147,29 @@
       return runs;
     }
 
-    /** 원정팀 공격(초) 결과를 반영하고 홈 공격을 시작한다. */
+    /** 플레이어가 투수로 던지는 원정팀 공격(초)을 시작한다. */
+    startTop() {
+      if (this.over) throw new Error('끝난 경기입니다.');
+      this.top = true;
+      this.outs = 0;
+      this.bases = [false, false, false];
+      this._newBatter();
+    }
+
+    /** 초 공격 3아웃 뒤 호출. 말 공격을 준비하고, 마지막 이닝에 홈팀이 앞서 있으면 경기를 끝낸다. */
+    endTop() {
+      if (!this.top || !this.inningOver) throw new Error('초 공격이 끝나지 않았습니다.');
+      this.top = false;
+      this.outs = 0;
+      this.bases = [false, false, false];
+      this._newBatter();
+      if (this.inning >= INNINGS && this.score.home > this.score.away) this.over = true;
+      return this.over;
+    }
+
+    /** 원정팀 공격(초) 결과를 반영하고 홈 공격을 시작한다. 수비를 건너뛸 때 쓴다. */
     playTop(awayRuns) {
+      this.top = false;
       this.score.away += awayRuns;
       this.outs = 0;
       this.bases = [false, false, false];
@@ -153,6 +181,7 @@
     /** 3아웃 뒤 호출. 경기가 끝나지 않았으면 다음 이닝으로 넘어간다. */
     endBottom() {
       if (!this.inningOver) throw new Error('아웃카운트가 남아 있습니다.');
+      if (this.top) throw new Error('초 공격 중에는 endTop을 호출해야 합니다.');
       const tied = this.score.home === this.score.away;
       if ((this.inning >= INNINGS && !tied) || this.inning >= MAX_INNINGS) this.over = true;
       else this.inning++;

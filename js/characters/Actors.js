@@ -7,11 +7,13 @@
     jersey: ['#4b8cf0', '#1f5fc4', '#143c86'], pants: WHITE,
     sleeve: WHITE, cap: ['#4b8cf0', '#1a52ad', '#103371'],
     sock: ['#4b8cf0', '#1f5fc4', '#143c86'], belt: '#0e2550', trim: '#ffffff', num: '#ffffff',
+    gear: ['#3a6cc4', '#1b3f88', '#0c2352'], // 포수 보호대(유니폼보다 어둡게)
   };
   const AWAY = { // 빨간색
     jersey: ['#f0525a', '#cf2637', '#8b1730'], pants: ['#f4eee6', '#dcd2c8', '#a3948f'],
     sleeve: ['#ffd95a', '#f5b321', '#bd7714'], cap: ['#e8434d', '#b51f33', '#74122a'],
     sock: ['#f0525a', '#cf2637', '#8b1730'], belt: '#3d0c1c', trim: '#ffd95a', num: '#ffffff',
+    gear: ['#9a3040', '#62182a', '#3a0b18'],
   };
   const SKIN = [
     ['#ffd9b0', '#f2b684', '#c47f58'],
@@ -27,12 +29,33 @@
   const LEATHER = ['#d98b45', '#a85e28', '#6b3717'];
 
   const { ACTORS } = BB.CONFIG;
+  /** 포수 장비: 거꾸로 쓴 모자 + 쇠창살 마스크 + 가슴·정강이 보호대(팀 색) */
+  const CATCHER_GEAR = (team) => ({ helmet: false, capBack: true, mask: true, chestPad: true, shin: true, gear: team.gear });
+
+  /** 공격·수비 때 입을 두 벌을 달아 둔다. dress()가 지금 반쪽 이닝에 맞는 쪽으로 갈아입힌다. */
+  const twoLooks = (actor, away, home) => { actor.looks = { away, home }; actor.look = away; return actor; };
 
   BB.Actors = {
-    createBatter: () => new BB.Actor({
-      id: 'batter', role: 'batter', clip: 'batIdle', root: ACTORS.batter,
-      look: { ...HOME, skin: SKIN[0], shoe: SHOE, hand: ['#4b4668', '#2c2745', '#171329'], number: '24', helmet: true, hair: '#4a2415', face: 'hero' },
-    }),
+    /**
+     * 공수에 맞춰 옷을 갈아입힌다. defense면 플레이어 팀(홈)이 수비하고 원정팀이 타격한다.
+     * @param {BB.Actor[]} actors looks를 가진 액터들
+     */
+    dress(actors, defense) {
+      for (const a of actors) {
+        if (!a.looks) continue;
+        // 수비 액터(투수·포수·야수)는 수비 팀 옷을, 타자·주자는 공격 팀 옷을 입는다.
+        const fieldSide = defense ? 'home' : 'away', batSide = defense ? 'away' : 'home';
+        a.look = a.looks[['batter', 'runner'].includes(a.role) ? batSide : fieldSide];
+      }
+    },
+
+    createBatter: () => {
+      const home = { ...HOME, skin: SKIN[0], shoe: SHOE, hand: ['#4b4668', '#2c2745', '#171329'], number: '24', helmet: true, hair: '#4a2415', face: 'hero' };
+      const away = { ...AWAY, skin: SKIN[2], shoe: SHOE, hand: ['#4b4668', '#2c2745', '#171329'], number: '51', helmet: true, hair: '#2a1410', face: 'villain' };
+      const a = new BB.Actor({ id: 'batter', role: 'batter', clip: 'batIdle', root: ACTORS.batter, look: home });
+      a.looks = { home, away }; // 타자는 기본이 홈팀
+      return a;
+    },
 
     /**
      * 1루심·3루심은 파울 지역, 2루심은 2루 뒤 잔디에 선다. 타구와 수비 계산에는 끼지 않는다.
@@ -44,27 +67,26 @@
       look: { ...UMP, skin: SKIN[i], shoe: SHOE, hair: '#55505e', face: 'simple' },
     })),
 
-    /** 포수: 원정팀 유니폼에 헬멧, 등번호 2 */
-    createCatcher: () => new BB.Actor({
-      id: 'catcher', role: 'catcher', clip: 'catcherSet', root: ACTORS.catcher,
-      look: { ...AWAY, skin: SKIN[2], shoe: SHOE, glove: LEATHER, number: '2', helmet: true, mask: true, hair: '#2a1410', face: 'simple' },
-    }),
+    /** 포수: 모자를 거꾸로 쓰고 마스크, 가슴 보호대, 정강이 보호대를 찬다. 등번호 2 */
+    createCatcher: () => twoLooks(new BB.Actor({ id: 'catcher', role: 'catcher', clip: 'catcherSet', root: ACTORS.catcher, look: null }),
+      { ...AWAY, ...CATCHER_GEAR(AWAY), skin: SKIN[2], shoe: SHOE, glove: LEATHER, number: '2', hair: '#2a1410', face: 'simple' },
+      { ...HOME, ...CATCHER_GEAR(HOME), skin: SKIN[1], shoe: SHOE, glove: LEATHER, number: '22', hair: '#2a1410', face: 'simple' }),
 
-    createPitcher: () => new BB.Actor({
-      id: 'pitcher', role: 'pitcher', clip: 'pitchIdle', root: ACTORS.pitcher,
-      look: { ...AWAY, skin: SKIN[1], shoe: SHOE, glove: LEATHER, number: '66', hair: '#2a1410', face: 'villain' },
-    }),
+    /** 원정팀 투수(66번)와 플레이어가 수비할 때 등판하는 원태인(18번) */
+    createPitcher: () => twoLooks(new BB.Actor({ id: 'pitcher', role: 'pitcher', clip: 'pitchIdle', root: ACTORS.pitcher, look: null }),
+      { ...AWAY, skin: SKIN[1], shoe: SHOE, glove: LEATHER, number: '66', hair: '#2a1410', face: 'villain' },
+      { ...HOME, skin: SKIN[0], shoe: SHOE, glove: LEATHER, number: BB.CONFIG.ACE.number, hair: '#221410', face: 'hero' }),
 
     /** react: 반응 시간(초), speed: m/s, reach: 팔을 뻗는 범위(m). FieldingPlan이 사용한다. */
     createFielders: () => [
       ['1루수', 18.5, 26, 0.3, 6, 1.1], ['2루수', 10, 40, 0.3, 6.2, 1.2], ['유격수', -10, 40, 0.3, 6.4, 1.2], ['3루수', -18.5, 27, 0.3, 6, 1.1],
       ['좌익수', -36, 80, 0.75, 5.8, 1.1], ['중견수', 0.5, 90, 0.75, 6.1, 1.1], ['우익수', 36, 80, 0.75, 5.8, 1.1],
     ].map(([pos, x, z, react, speed, reach], i) => {
-      const a = new BB.Actor({
+      const a = twoLooks(new BB.Actor({
         id: `fielder${i}`, role: 'fielder', clip: 'fieldIdle', phase: i * 1.37,
-        root: { x, y: 0, z, yaw: Math.PI + Math.atan2(x, z), scale: 1.35 },
-        look: { ...AWAY, skin: SKIN[i % 3], shoe: SHOE, glove: LEATHER, number: String(7 + i * 11), hair: '#2a1410', face: 'simple' },
-      });
+        root: { x, y: 0, z, yaw: Math.PI + Math.atan2(x, z), scale: 1.35 }, look: null,
+      }), { ...AWAY, skin: SKIN[i % 3], shoe: SHOE, glove: LEATHER, number: String(7 + i * 11), hair: '#2a1410', face: 'simple' },
+      { ...HOME, skin: SKIN[(i + 1) % 3], shoe: SHOE, glove: LEATHER, number: String(5 + i * 9), hair: '#2a1410', face: 'simple' });
       a.field = { pos, home: { x, z }, react, speed, reach };
       return a;
     }),
@@ -77,8 +99,11 @@
         player: make('fightBatter', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: '24', helmet: true, hair: '#4a2415', face: 'hero' }),
         enemy: pitcher, // 지금 상대. 장면마다 아래 셋 중 하나로 바뀐다
         pitcher,
-        catcher: make('fightCatcher', 0.6, -1.95, { ...AWAY, skin: SKIN[2], number: '2', helmet: true, mask: true, hair: '#2a1410', face: 'villain' }),
+        catcher: make('fightCatcher', 0.6, -1.95, { ...AWAY, ...CATCHER_GEAR(AWAY), skin: SKIN[2], number: '2', hair: '#2a1410', face: 'villain' }),
         umpire: make('fightUmpire', 0.6, -1.95, { ...UMP, skin: SKIN[0], hair: '#55505e', face: 'villain', fist: 0.08 }),
+        // 플레이어가 투수일 때: 원태인(왼쪽)과 맞은 원정팀 타자(오른쪽)
+        ace: make('fightAce', -0.6, 1.95, { ...HOME, skin: SKIN[0], number: BB.CONFIG.ACE.number, hair: '#221410', face: 'hero' }),
+        awayBatter: make('fightAwayBatter', 0.6, -1.95, { ...AWAY, skin: SKIN[2], number: '51', helmet: true, hair: '#2a1410', face: 'villain' }),
       };
     },
 
@@ -93,11 +118,12 @@
       return a;
     }),
 
-    createRunner: (n = 0) => new BB.Actor({
-      id: `runner${n}`, role: 'runner', clip: 'runnerIdle', phase: n * 0.9,
-      root: { x: 0, y: 0, z: 0, yaw: 0, scale: 1.25 },
-      look: { ...HOME, skin: SKIN[n % 3], shoe: SHOE, number: ['24', '8', '15', '31'][n % 4], helmet: true, hair: '#4a2415', face: 'simple' },
-    }),
+    createRunner: (n = 0) => {
+      const home = { ...HOME, skin: SKIN[n % 3], shoe: SHOE, number: ['24', '8', '15', '31'][n % 4], helmet: true, hair: '#4a2415', face: 'simple' };
+      const a = new BB.Actor({ id: `runner${n}`, role: 'runner', clip: 'runnerIdle', phase: n * 0.9, root: { x: 0, y: 0, z: 0, yaw: 0, scale: 1.25 }, look: home });
+      a.looks = { home, away: { ...AWAY, skin: SKIN[(n + 2) % 3], shoe: SHOE, number: ['51', '9', '33', '4'][n % 4], helmet: true, hair: '#2a1410', face: 'simple' } };
+      return a;
+    },
   };
 
   /** 투수도 수비에 참여한다. 투구 동작 직후라 반응이 느리다. */

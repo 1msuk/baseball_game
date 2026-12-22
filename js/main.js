@@ -18,7 +18,7 @@
       $('pause').hidden = !on;
       if (!on) return;
       const { rules, diffKey } = info;
-      $('pauseScore').textContent = `${rules.inning}회말 · ${BB.TEAMS.home.name} ${rules.score.home} : ${rules.score.away} ${BB.TEAMS.away.name} · 난이도 ${BB.CONFIG.DIFFICULTY[diffKey].label}`;
+      $('pauseScore').textContent = `${rules.inning}회${rules.top ? '초' : '말'} · ${BB.TEAMS.home.name} ${rules.score.home} : ${rules.score.away} ${BB.TEAMS.away.name} · 난이도 ${BB.CONFIG.DIFFICULTY[diffKey].label}`;
       document.querySelector(`input[name=redo][value=${diffKey}]`).checked = true;
       $('btnResume').focus();
     },
@@ -27,6 +27,12 @@
       $('protestBox').hidden = !on;
       if (on) $('protestLeft').textContent = `${left}초 안에 항의할 수 있습니다`;
     },
+    /** @param {boolean} on 구종 버튼을 보일지, @param {boolean} defense 수비 중인지(타격 버튼 숨김) */
+    onDefense(on, type, defense) {
+      $('pitchPick').hidden = !on;
+      document.body.toggleAttribute('data-defense', defense);
+      document.querySelectorAll('#pitchPick [data-pitch]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pitch === type)));
+    },
     onBunt(on) { $('btnBunt').setAttribute('aria-pressed', String(on)); },
     onMute(muted) {
       $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
@@ -34,11 +40,11 @@
     },
     onFightEnd(r) {
       if (!r) { $('fightEnd').hidden = true; return; } // 항의 격투에서 진 뒤 퇴장 장면으로 넘어갈 때
-      const { win, landed, thrown, evaded, protest } = r;
+      const { win, landed, thrown, evaded, protest, defense } = r;
       $('fightTitle').textContent = win ? '격투 승리!' : '격투 패배';
       $('fightInfo').textContent = `적중 ${landed}/${thrown} · 회피 성공 ${evaded}`;
-      $('fightReward').textContent = protest
-        ? (win ? '항의가 받아들여져 1루로 나갑니다.' : '심판이 다가옵니다…')
+      $('fightReward').textContent = defense ? '맞은 타자가 1루로 나간 상황에서 수비를 이어 갑니다.'
+        : protest ? (win ? '항의가 받아들여져 1루로 나갑니다.' : '심판이 다가옵니다…')
         : win ? '보상: 다음 6구 동안 타격 판정이 넓어지고 구속이 떨어집니다.' : '불이익 없이 1루 출루 상황에서 경기를 이어 갑니다.';
       $('btnReturn').textContent = protest && !win ? '계속' : '경기로 돌아가기';
       $('fightEnd').hidden = false;
@@ -133,6 +139,19 @@
     try { saved = localStorage.getItem(BRAWL_KEY); } catch { /* 저장소가 막힌 환경 */ }
     setBrawl(saved === '1', false); // 기본은 꺼짐. 직접 켠 적이 있으면 켜 둔다
     switches.forEach((c) => c.addEventListener('change', () => setBrawl(c.checked, true)));
+
+    // 투수로 수비: 초에 원태인으로 직접 던진다. 기본은 켜짐. 경기 중에 바꾸면 다음 초부터 적용된다.
+    const DEF_KEY = 'baseball-brawl:defense', defs = document.querySelectorAll('[data-defense]');
+    const setDef = (on, save) => {
+      game.defenseOn = on;
+      defs.forEach((c) => { c.checked = on; });
+      if (save) try { localStorage.setItem(DEF_KEY, on ? '1' : '0'); } catch { /* 저장 실패는 무시 */ }
+    };
+    let defSaved = null;
+    try { defSaved = localStorage.getItem(DEF_KEY); } catch { /* 저장소가 막힌 환경 */ }
+    setDef(defSaved !== '0', false);
+    defs.forEach((c) => c.addEventListener('change', () => setDef(c.checked, true)));
+    document.querySelectorAll('#pitchPick [data-pitch]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); game.selectPitch(b.dataset.pitch); b.blur(); }));
 
     // 타이밍 원: 쉬움에만 있던 노란 원을 보통·어려움에서도 보여 준다. 기본은 켜짐.
     const RING_KEY = 'baseball-brawl:ring', rings = document.querySelectorAll('[data-ring]');

@@ -710,3 +710,57 @@ test('표시 구속: 어려움을 기준으로 실제로 날아오는 빠르기�
   assert.deepEqual([shown('easy'), shown('normal'), shown('hard')], [98, 122, 150]);
   assert.ok(BB.CONFIG.FRAMING.window >= 6 && BB.CONFIG.FRAMING.delay < 1.5);
 });
+
+// ───────── 투수로 수비하는 초 공격 ─────────
+test('초 수비: 실점은 원정팀 점수에, 기록은 투수 기록에 쌓이고 3아웃이면 말 공격으로 넘어간다', () => {
+  const r = new BB.BaseballRules();
+  r.startTop();
+  assert.equal(r.top, true);
+  for (let i = 0; i < 4; i++) r.pitch('ball');                        // 볼넷 허용
+  assert.deepEqual([r.bases, r.pitchStats.walks, r.stats.walks], [[true, false, false], 1, 0]);
+  assert.equal(r.applyPlay({ moves: [{ from: 1, to: 4 }, { from: 0, to: 4 }], hit: 4 }), 2); // 2점 홈런 허용
+  assert.deepEqual([r.score.away, r.score.home, r.pitchStats.homeRuns, r.stats.homeRuns, r.over], [2, 0, 1, 0, false]);
+  for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) r.pitch('swinging');
+  assert.deepEqual([r.outs, r.pitchStats.strikeouts, r.stats.strikeouts], [3, 3, 0]);
+  assert.throws(() => r.endBottom());
+  assert.equal(r.endTop(), false);
+  assert.deepEqual([r.top, r.outs, r.bases, r.inning], [false, 0, [false, false, false], 1]);
+});
+
+test('초 수비: 마지막 이닝 초가 끝났을 때 홈팀이 앞서면 말 공격 없이 끝나고, 초에는 끝내기가 없다', () => {
+  const r = new BB.BaseballRules();
+  r.inning = 3; r.score = { away: 1, home: 3 };
+  r.startTop();
+  r.bases = [true, true, true];
+  assert.equal(r.applyPlay({ moves: [{ from: 3, to: 4 }, { from: 2, to: 4 }, { from: 1, to: 3 }, { from: 0, to: 1 }], hit: 1 }), 2);
+  assert.deepEqual([r.score.away, r.over], [3, false]);
+  r.outs = 3;
+  assert.equal(r.endTop(), false); // 동점이면 말 공격을 한다
+  const w = new BB.BaseballRules();
+  w.inning = 3; w.score = { away: 0, home: 2 }; w.startTop(); w.outs = 3;
+  assert.equal(w.endTop(), true);
+});
+
+test('상대 타자 AI: 존 안 공에 더 자주 휘두르고, 어려울수록 잘 맞히며, 몸쪽 공은 피하려 한다', () => {
+  const judge = new BB.BattingManager(null, null, BB.M.seeded(5));
+  const run = (dk, to, type = 'fourseam', n = 3000) => {
+    const ai = new BB.EnemyAI(BB.M.seeded(3)), d = BB.CONFIG.DIFFICULTY[dk];
+    let sw = 0, hit = 0, dodge = 0;
+    for (let i = 0; i < n; i++) {
+      const p = ai.planSwing({ type, course: to.x < -0.62 ? 'body' : 'zone' }, { ...to, z: 0 }, d);
+      if (p.dodge) dodge++;
+      if (!p.swing) continue;
+      sw++;
+      if (judge.judge(p.dt, p.aim, { ...to, z: 0 }, BB.CONFIG.DIFFICULTY.normal).contact) hit++;
+    }
+    return { sw: sw / n, hit: hit / Math.max(1, sw), dodge: dodge / n };
+  };
+  const mid = { x: 0, y: 0.8 }, out = { x: 0.6, y: 0.4 }, body = { x: -1.05, y: 0.9 };
+  for (const dk of ['easy', 'normal', 'hard']) {
+    assert.ok(run(dk, mid).sw > run(dk, out).sw + 0.25, dk);
+    assert.equal(run(dk, body).sw, 0);
+  }
+  assert.ok(run('hard', mid).hit > run('easy', mid).hit + 0.1);
+  assert.ok(run('hard', body).dodge > run('easy', body).dodge);
+  assert.ok(run('normal', mid, 'curve').hit < run('normal', mid).hit); // 변화구는 덜 맞는다
+});

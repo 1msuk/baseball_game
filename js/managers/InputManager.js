@@ -37,6 +37,8 @@
         if (e.code === 'Space') { e.preventDefault(); this._push('secondary', true); }
         if (e.code === 'KeyB') this._push('bunt');
         if (e.code === 'KeyQ') this._push('protest', true);
+        const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code); // 수비할 때 구종 선택
+        if (n >= 0) this._push('pitchType', true, false, BB.ACE_PITCHES[n]);
         if (e.code === 'KeyM') this._push('mute');
         if (e.code === 'Enter') this._push('start');
       }, opt);
@@ -46,8 +48,8 @@
      * @param {boolean} key 마우스가 아니라 키보드나 화면 버튼에서 온 입력인지
      * @param {boolean} tap 손가락으로 화면을 직접 누른 입력인지
      */
-    _push(type, key = false, tap = false) {
-      if (this._queue.length < 8) this._queue.push({ type, key, tap, x: this.pointer.x, y: this.pointer.y });
+    _push(type, key = false, tap = false, value = null) {
+      if (this._queue.length < 8) this._queue.push({ type, key, tap, value, x: this.pointer.x, y: this.pointer.y });
     }
 
     /**

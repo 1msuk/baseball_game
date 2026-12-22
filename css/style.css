@@ -55,6 +55,14 @@ button:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
 #btnMute, #btnBunt { position: absolute; left: 2%; bottom: 3.5%; }
 #btnBunt { bottom: calc(3.5% + 56px); } /* 소리 버튼 바로 위 */
 #title p b { color: var(--gold); }
+/* 수비할 때 구종 고르기: 아래 가운데 */
+#pitchPick { position: absolute; left: 50%; bottom: 3.5%; transform: translateX(-50%); display: flex; gap: 8px; }
+#pitchPick[hidden] { display: none; }
+#pitchPick button { padding: 0 .9em; min-height: 44px; white-space: nowrap; }
+#pitchPick button[aria-pressed=true] { background: var(--gold); box-shadow: 0 4px 0 var(--ink), 0 0 0 3px #fff; }
+.touch #pitchPick { position: fixed; bottom: 16px; }
+.touch #pitchPick button { min-height: 58px; padding: 0 .6em; font-size: 15px; }
+.touch #pitchPick kbd { display: none; }
 /* 프레이밍 판정에 항의: 판정 배너 아래 가운데. 남은 시간 동안 경기는 기다린다. */
 #protestBox { position: absolute; left: 50%; top: 72%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: min(92%, 560px); }
 #protestBox[hidden] { display: none; }
@@ -120,7 +128,7 @@ kbd { margin-left: .4em; font: inherit; opacity: .6; }
 .by-touch { display: none; }
 .touch .by-touch { display: block; } .touch .by-mouse, .touch kbd { display: none; }
 #btnBunt[aria-pressed=true] { background: var(--red); color: #fff; }
-[data-eject] #btnDodge, [data-state=FIGHT] #btnBunt, :is([data-state=TITLE], [data-state=GAME_OVER]) #btnBunt { display: none !important; }
+[data-defense]:not([data-state=FIGHT]) :is(#btnDodge, #btnBunt), [data-eject] #btnDodge, [data-state=FIGHT] #btnBunt, :is([data-state=TITLE], [data-state=GAME_OVER]) #btnBunt { display: none !important; }
 
 /* 터치: 엄지가 닿는 곳에 큰 버튼을 두고 나머지 화면은 모두 터치 스윙용으로 비운다. */
 .touch body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* 길게 눌러도 글자 선택이나 돋보기가 뜨지 않게 한다 */

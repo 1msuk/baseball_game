@@ -25,11 +25,14 @@
       this.framedAt = 0;
     }
 
-    /** @param {Function} onRelease 공이 손을 떠나는 순간 한 번 호출 */
-    start(diff, count, onRelease) {
+    /**
+     * @param {Function} onRelease 공이 손을 떠나는 순간 한 번 호출
+     * @param {object} chosen 플레이어가 투수일 때 직접 고른 투구. 없으면 AI가 고른다
+     */
+    start(diff, count, onRelease, chosen = null) {
       this.reset();
-      this.current = this.ai.choosePitch(diff, count);
-      this.pitcher.angry = this.current.intent === 'bean';
+      this.current = chosen || this.ai.choosePitch(diff, count);
+      this.pitcher.angry = !chosen && this.current.intent === 'bean';
       this.pitcher.play('pitch', {
         release: () => {
           // 실제 손 위치에서 출발하므로 모션과 궤적이 이어진다.

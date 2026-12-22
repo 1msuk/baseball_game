@@ -193,6 +193,11 @@
         { pts: this._blob([[l.ankle, 0.066], [V.mix(l.ankle, l.toe, 0.35), 0.072], [l.toe, 0.06]]), pal: look.shoe },
         { pts: this._blob([[l.knee, 0.094], [cuff, 0.08]]), pal: look.pants },
         { pts: this._blob([[l.hip, 0.125], [l.knee, 0.096]]), pal: look.pants },
+        // 포수 정강이 보호대: 무릎 덮개부터 발등까지
+        ...(look.shin ? [
+          { pts: this._blob([[V.mix(l.knee, l.ankle, 0.08), 0.1], [V.mix(l.knee, l.ankle, 0.55), 0.088], [V.mix(l.ankle, l.toe, 0.2), 0.072]]), pal: look.gear },
+          { pts: this._blob([[l.knee, 0.085]]), pal: look.gear },
+        ] : []),
       ]);
     }
 
@@ -265,6 +270,20 @@
       if (role !== 'batter') this._surfText(sk, 0.72, -0.5, look.number, 0.13, look.num);
       else this._surfText(sk, 0.72, 0.5, 'L', 0.16, look.num);
       ctx.restore();
+      if (look.chestPad) this._chestPad(sk, look);
+    }
+
+    /** 포수 가슴 보호대: 몸통 앞면을 어깨부터 배꼽 아래까지 덮는 두툼한 패드 */
+    _chestPad(sk, look) {
+      const { ctx } = this, pts = [], mid = this._surf(sk, 0.65, 0);
+      if (this._facing(mid.p, mid.n) < -0.25) return; // 등 쪽에서는 어깨끈만 보이므로 생략
+      for (let i = 0; i <= 8; i++) for (const t of [0.22, 0.6, 1.02]) pts.push(this.cam.project(this._surf(sk, t, -1.05 + (i / 8) * 2.1, 1.12).p));
+      const shape = hull(pts);
+      this._group([{ pts: shape, pal: look.gear }]);
+      ctx.save(); ctx.beginPath(); this._trace(shape); ctx.clip();
+      for (const t of [0.42, 0.62, 0.82]) this._surfLine(sk, Array.from({ length: 9 }, (_, i) => [t, -1 + i * 0.25]), 'rgba(29,19,48,.45)', 0.012);
+      this._surfLine(sk, Array.from({ length: 6 }, (_, i) => [0.24 + i * 0.16, 0]), 'rgba(29,19,48,.45)', 0.012);
+      ctx.restore();
     }
 
     /** 표면의 접선 방향으로 아핀 변환을 걸어 등번호가 몸에 붙어 보이게 한다. */
@@ -327,9 +346,11 @@
       const R = BB.BODY.head, k = this.k;
       const toCam = this._facing(sk.head, sk.headF); // +면 얼굴이 카메라를 향함
       const jaw = V.add(sk.head, V.add(V.mul(sk.headU, -0.07 * k), V.mul(sk.headF, 0.035 * k)));
-      const brim = () => { if (!look.mask) this._brim(sk, look, toCam); }; // 포수 헬멧에는 챙이 없다
+      // 포수는 모자를 거꾸로 써서 챙이 뒤통수 쪽에 있다. 그래서 챙을 머리보다 먼저/나중에 그리는 조건도 반대다.
+      const back = Boolean(look.capBack);
+      const brim = () => { if (!look.mask || back) this._brim(sk, look, back ? -toCam : toCam, back); };
 
-      if (toCam < 0) brim();
+      if ((toCam < 0) !== back) brim();
       const ears = [-1.5, 1.5].filter((a) => this._facing(this._onHead(sk, a, 0), this._dir(sk, a, 0)) > -0.35);
       this._group([
         ...ears.map((a) => ({ pts: this._blob([[this._onHead(sk, a, -0.1, 1.0), 0.05]]), pal: look.skin })),
@@ -342,7 +363,7 @@
       }
       if (toCam > -0.5) this._face(sk, look);
       this._cap(sk, look);
-      if (toCam >= 0) brim();
+      if ((toCam >= 0) !== back) brim();
       if (look.mask && toCam > -0.35) this._cage(sk, look);
     }
 
@@ -431,15 +452,16 @@
       }
     }
 
-    _brim(sk, look, toCam) {
-      const R = BB.BODY.head, pts = [];
+    /** @param {boolean} back 거꾸로 쓴 모자(챙이 뒤로) */
+    _brim(sk, look, toCam, back = false) {
+      const R = BB.BODY.head, pts = [], flip = back ? -1 : 1, off = back ? Math.PI : 0;
       const el = look.helmet ? 0.34 : 0.36;
       for (let i = 0; i <= 12; i++) {
         const a = -1.05 + (i / 12) * 2.1;
-        pts.push(this.cam.project(this._onHead(sk, a, el, 1.06)));
-        const reach = 1.06 + Math.cos(a * 1.4) * 0.72;
+        pts.push(this.cam.project(this._onHead(sk, a + off, el, 1.06)));
+        const reach = 1.06 + Math.cos(a * 1.4) * (back ? 0.55 : 0.72);
         const tip = V.add(sk.head, V.add(
-          V.add(V.mul(sk.headF, Math.cos(a) * R * reach * this.k), V.mul(sk.headR, Math.sin(a) * R * 1.06 * this.k)),
+          V.add(V.mul(sk.headF, flip * Math.cos(a) * R * reach * this.k), V.mul(sk.headR, flip * Math.sin(a) * R * 1.06 * this.k)),
           V.mul(sk.headU, R * 0.3 * this.k)));
         pts.push(this.cam.project(tip));
       }

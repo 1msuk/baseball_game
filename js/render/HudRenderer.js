@@ -26,14 +26,14 @@
 
     draw(game) {
       this._scoreBug(game.rules, 24, 22);
-      this._pitchInfo(game.pitch, 1280 - 24 - 224, 22);
-      const { touch } = game.input;
-      if (!touch && !game.batted && !game.outcome?.brawl) this.controls('스윙', '피하기');
-      if (!game.batted && !game.outcome && !game.notice && game.swings < 2) this.swingTip(game.time, touch, game.batting.bunting);
+      this._pitchInfo(game.pitch, 1280 - 24 - 224, 22, game);
+      const { touch } = game.input, D = game.defense;
+      if (!D && !touch && !game.batted && !game.outcome?.brawl) this.controls('스윙', '피하기');
+      if (!D && !game.batted && !game.outcome && !game.notice && game.swings < 2) this.swingTip(game.time, touch, game.batting.bunting);
       if (game.batted && !game.outcome && !game.fielding.ballPos && game.batted.distance > 5) this._liveDistance(game.batted);
       if (game.outcome) this._banner(game.outcome, game.sm.time - (game.outcome.bannerAt || 0));
       else if (game.notice) this._banner(game.notice, game.sm.time);
-      if (game.batting.last?.timing && game.outcome) this._timingBar(game.batting.last);
+      if (!D && game.batting.last?.timing && game.outcome) this._timingBar(game.batting.last);
     }
 
     _scoreBug(r, x, y) {
@@ -49,7 +49,7 @@
       };
       row(0, BB.TEAMS.away.name, BB.TEAMS.away.color, r.score.away, r.top);
       row(1, BB.TEAMS.home.name, BB.TEAMS.home.color, r.score.home, !r.top);
-      this._text(`${r.inning}회말${r.inning > r.regulation ? ' 연장' : ` / ${r.regulation}`}`, x + 16, y + 94, 20, INK);
+      this._text(`${r.inning}회${r.top ? '초' : '말'}${r.inning > r.regulation ? ' 연장' : ` / ${r.regulation}`}`, x + 16, y + 94, 20, INK);
 
       // 주자 상황
       const base = (cx, cy, on) => {
@@ -75,15 +75,22 @@
     }
 
     /** 구종은 공이 지나가거나 맞은 뒤에만 공개한다. */
-    _pitchInfo(pitch, x, y) {
-      const p = pitch.revealed ? pitch.current : null;
+    _pitchInfo(pitch, x, y, game) {
+      // 수비할 때는 내가 던지는 공이므로 고른 구종과 던진 공을 바로 보여 준다.
+      const D = game?.defense, picked = D && !pitch.current ? { name: BB.PITCH_TYPES[game.aceType].name, shownKmh: '?', courseName: '조준 중' } : null;
+      const p = picked || (pitch.revealed || (D && pitch.path) ? pitch.current : null);
+      if (D) {
+        this._panel(x, y - 2, 224, 30, BB.TEAMS.home.color, 8);
+        this._text(`투수 ${BB.CONFIG.ACE.name} · ${BB.CONFIG.ACE.number}번`, x + 112, y + 13, 17, '#fff', 'center', 204);
+        y += 34;
+      }
       this._panel(x, y, 224, 104, INK);
       const row = (i, label, value, color) => {
         this._text(label, x + 16, y + 23 + i * 29, 16, '#c9bfe0');
         this._text(value, x + 208, y + 24 + i * 29, 20, color, 'right', 150);
       };
       row(0, '구종', p ? p.name : '?', '#fff');
-      row(1, '구속', p ? `${p.shownKmh ?? p.kmh} km/h` : '?', GOLD);
+      row(1, '구속', p ? (p.shownKmh === '?' ? '?' : `${p.shownKmh ?? p.kmh} km/h`) : '?', GOLD);
       row(2, '코스', p ? p.courseName : '?', '#fff');
     }
 
@@ -193,7 +200,7 @@
         if (t >= 0) this._banner({ title: '퇴장!', sub: '심판에게 걷어차여 타석에서 쫓겨났다', tone: 'bad', homeRun: true }, t);
         return;
       }
-      this._hpBar(40, `${BB.TEAMS.home.name} 타자`, fight.player, BB.TEAMS.home.color, false);
+      this._hpBar(40, game.hero.name, fight.player, BB.TEAMS.home.color, false);
       this._hpBar(1240, game.foe.name, fight.enemy, game.foe.color, true);
       if (fight.active) {
         if (!game.input.touch) this.controls('공격', '회피');
@@ -226,7 +233,7 @@
       this._panel(x, y, w, h, CREAM, 18);
       ctx.strokeStyle = team.color; ctx.lineWidth = 6; ctx.beginPath(); ctx.roundRect(x + 9, y + 9, w - 18, h - 18, 12); ctx.stroke();
 
-      const name = left ? `${team.name} 타자` : foe.name;
+      const name = left ? game.hero.name : foe.name;
       ctx.font = `26px ${FONT}`;
       const nw = ctx.measureText(name).width + 44, nx = left ? x + 34 : x + w - 34 - nw;
       this._panel(nx, y - 26, nw, 50, team.color, 10);
@@ -369,6 +376,10 @@
         ctx.beginPath(); ctx.ellipse(r * 0.08, 0, r, r * 0.92, 0, 0, 7);
         ctx.moveTo(-r * 0.62, r * 0.25); ctx.ellipse(-r * 0.86, r * 0.12, r * 0.34, r * 0.5, -0.5, 0, 7);
       };
+      if (m.bean) { // 타자 몸을 겨냥: 고의 투구(위협구) 경고
+        ctx.fillStyle = 'rgba(214,40,57,.35)'; ctx.beginPath(); ctx.arc(0, 0, r * 1.7, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#ff5a4d'; ctx.lineWidth = 4; ctx.stroke();
+      }
       ctx.fillStyle = '#a85e28'; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(2.5, r * 0.12); shape(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#6b3717'; ctx.beginPath(); ctx.ellipse(r * 0.1, r * 0.06, r * 0.56, r * 0.5, 0, 0, 7); ctx.fill();
       ctx.strokeStyle = '#ffcf9a'; ctx.lineWidth = Math.max(1.2, r * 0.05);
@@ -378,6 +389,15 @@
         ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(r * 0.1, r * 0.04, br, 0, 7); ctx.fill(); ctx.stroke();
       }
       ctx.restore();
+      if (m.aim) { // 조준 중에는 공이 지나갈 정확한 지점을 점으로 찍어 준다
+        ctx.fillStyle = RED; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.fill(); ctx.stroke();
+      }
+      if (m.bean) {
+        ctx.save(); ctx.font = `24px ${FONT}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.strokeText('위협구!', p.x, p.y - r * 2.1);
+        ctx.fillStyle = '#ff8f86'; ctx.fillText('위협구!', p.x, p.y - r * 2.1); ctx.restore();
+      }
     }
 
     reticle(aim, pressed) {

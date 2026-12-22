@@ -91,6 +91,24 @@
     ]),
   });
 
+  /** 플레이어가 던질 수 있는 구종. 순서대로 키보드 1~4 */
+  BB.ACE_PITCHES = Object.freeze(['fourseam', 'slider', 'curve', 'changeup']);
+
+  /** 플레이어(원태인)가 일부러 맞혔을 때의 말싸움. player는 원태인, enemy는 맞은 원정팀 타자다. */
+  BB.DEFENSE_TALKS = Object.freeze([
+    lines([
+      ['enemy', '야!!! 니 지금 일부러 맞췄제!!!'],
+      ['player', '손에서 쪼매 빠졌다 와!!'],
+      ['enemy', '빠지기는 뭐가 빠지노 이 사기꾼아!!'],
+      ['player', '억울하면 마운드로 올라온나~'],
+    ]),
+    lines([
+      ['enemy', '마!! 공을 어디다 던지노!!'],
+      ['player', '니가 홈플레이트에 붙어 있으니까 그렇지!!'],
+      ['enemy', '오늘 니 끝장이다!!!'],
+    ]),
+  ]);
+
   BB.CONFIG = Object.freeze({
     VIEW: Object.freeze({ W: 1280, H: 720, MAX_DPR: 2 }),
     LOOP: Object.freeze({ STEP: 1 / 120, MAX_FRAME: 0.1 }),
@@ -120,13 +138,18 @@
     // frame: 존 밖 공을 포수가 스트라이크로 속여 받는 확률(경계 근처 공만)
     // error: 야수가 아웃을 잡을 공을 놓치는 기본 비율
     // inside: 몸쪽 공 비중, wild: 실수로 몸에 향하는 비율, bean: 고의로 몸을 겨냥하는 기본 비율
+    // bat: 플레이어가 투수일 때 상대 타자 AI. zone/chase 존 안·밖 공에 스윙할 확률, sdT 타이밍 오차(초), sdA 조준 오차(m),
+    //      misread 변화구 꺾임을 못 읽는 정도(0~1), dodge 몸쪽 공을 피하려는 확률, ctrl 플레이어 투구의 제구 오차(m)
     // fight: windup 공격 예고 시간, rest 공격 간격, evade 기본 회피율, learn 패턴 학습 강도, feint 엇박자 비율, damage 피해 배율
     DIFFICULTY: Object.freeze({
       easy: Object.freeze({ label: '쉬움', timeScale: 0.42, kmh: -6, breaking: 0.3, zoneRate: 0.7, spread: 0.7, window: 0.09, aimR: 0.3, hintAt: 0, ring: true, frame: 0, awayRun: 0.35, error: 0.09, inside: 0.8, wild: 0.012, bean: 0.022,
+        bat: Object.freeze({ zone: 0.62, chase: 0.34, sdT: 0.075, sdA: 0.16, misread: 0.45, dodge: 0.2, ctrl: 0.025 }),
         fight: Object.freeze({ windup: 0.72, rest: [1.1, 1.9], evade: 0.05, learn: 0.55, feint: 0, damage: 1.1 }) }),
       normal: Object.freeze({ label: '보통', timeScale: 0.52, kmh: 0, breaking: 0.48, zoneRate: 0.6, spread: 1, window: 0.07, aimR: 0.23, hintAt: 0.3, ring: false, frame: 0, awayRun: 0.45, error: 0.06, inside: 1.1, wild: 0.018, bean: 0.035,
+        bat: Object.freeze({ zone: 0.7, chase: 0.27, sdT: 0.062, sdA: 0.13, misread: 0.32, dodge: 0.35, ctrl: 0.04 }),
         fight: Object.freeze({ windup: 0.54, rest: [0.6, 1.2], evade: 0.12, learn: 0.8, feint: 0.35, damage: 1.2 }) }),
       hard: Object.freeze({ label: '어려움', timeScale: 0.64, kmh: 5, breaking: 0.65, zoneRate: 0.5, spread: 1.25, window: 0.055, aimR: 0.18, hintAt: 0.5, ring: false, frame: 0.45, awayRun: 0.5, error: 0.035, inside: 1.6, wild: 0.024, bean: 0.055,
+        bat: Object.freeze({ zone: 0.76, chase: 0.2, sdT: 0.052, sdA: 0.11, misread: 0.2, dodge: 0.5, ctrl: 0.055 }),
         fight: Object.freeze({ windup: 0.4, rest: [0.3, 0.8], evade: 0.2, learn: 0.9, feint: 0.7, damage: 1.6 }) }),
     }),
     // 터치 보정. 손가락은 굵고 화면까지 옮기는 시간이 걸린다.
@@ -138,6 +161,8 @@
     // 화면에 보여 주는 구속의 기준. 난이도마다 공이 실제로 날아오는 빠르기(timeScale)가 다르므로
     // 표시 구속 = 투구 구속 × timeScale ÷ SPEED_REF 로 맞춰, 숫자와 체감 속도가 같이 움직이게 한다.
     SPEED_REF: 0.64,
+    // 플레이어가 수비(초)할 때 마운드에 오르는 투수
+    ACE: Object.freeze({ name: '원태인', number: '18' }),
     // 태양은 카메라 왼쪽 뒤. 높이 1m당 그림자가 x, z 방향으로 밀리는 거리.
     SUN: Object.freeze({ shadowX: 0.62, shadowZ: 0.5 }),
   });
