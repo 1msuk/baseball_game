@@ -62,6 +62,7 @@
       this.catcher = BB.Actors.createCatcher();
       this.fielders = BB.Actors.createFielders();
       this.umpires = BB.Actors.createUmpires();
+      this.homeUmp = BB.Actors.createHomeUmpire();
       this.jumbo = { broken: false, brokeAt: 0, hitX: 0, flashUntil: 0 }; // 중계 스크린 상태
       this.cutin = null;  // 홈런 1인칭 베이스 러닝 연출 진행 상황(화면 버튼을 숨기는 이름은 예전 컷인 그대로 쓴다)
       this._cutinEnd = -Infinity; // 연출이 끝난 시각. 결과 안내를 그 뒤로 충분히 보여 준다
@@ -128,8 +129,8 @@
     /** 현재 장면에 그릴 캐릭터 */
     get scene() {
       if (this.state === S.FIGHT) return [...this.bench, this.fighters.player, this.fighters.enemy];
-      const list = [this.pitcher, ...this.umpires, ...this.fielders, ...this.fielding.visibleRunners];
-      if (this.batted) list.push(this.catcher); // 타석 화면에서는 미트만 그린다
+      // 포수와 주심은 늘 홈 뒤에 있다. 카메라 바로 앞이면 렌더러가 반투명하게, 카메라 뒤면 그리지 않는다.
+      const list = [this.pitcher, ...this.umpires, this.homeUmp, this.catcher, ...this.fielders, ...this.fielding.visibleRunners];
       if (!this.fielding.batterGone) list.push(this.batter);
       return list;
     }

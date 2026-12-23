@@ -40,7 +40,7 @@
         mates: [1, 2, 3].map((n) => A.createRunner(n)), // 앞선 주자들(같은 팀)
         nextUp: A.createRunner(3), // 홈에서 맞이하는 다음 타자
         fielders: [...A.createFielders(), A.createPitcher(), A.createCatcher()],
-        umps: A.createUmpires(),
+        umps: [...A.createUmpires(), A.createHomeUmpire()],
       };
     }
 
@@ -363,7 +363,10 @@
         this._pose(a, clip, Math.min(t * 0.8, 1.8) + i * 0.05, { x: home.x, z: home.z, yaw: face(home.x, home.z, v.x, v.z), scale: 1.35 });
         list.push(a);
       });
-      K.umps.forEach((a) => { const { x, z } = a.root; this._pose(a, 'umpIdle', t + a.phase, { x, z, yaw: face(x, z, v.x, v.z) }); list.push(a); });
+      K.umps.forEach((a) => {
+        const home = a.id === 'homeUmp', x = home ? 1.3 : a.root.x, z = home ? -3.2 : a.root.z; // 주심은 홈 뒤에서 홈인을 지켜본다
+        this._pose(a, 'umpIdle', t + a.phase, { x, z, yaw: face(x, z, v.x, v.z) }); list.push(a);
+      });
 
       // 카메라 뒤나 너무 가까운 사람은 빼고, 먼 사람부터 그린다.
       const depth = (a) => this._cam({ x: a.root.x, y: 1, z: a.root.z }).z;

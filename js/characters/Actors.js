@@ -30,7 +30,7 @@
 
   const { ACTORS } = BB.CONFIG;
   /** 포수 장비: 거꾸로 쓴 모자 + 쇠창살 마스크 + 가슴·정강이 보호대(팀 색) */
-  const CATCHER_GEAR = (team) => ({ helmet: false, capBack: true, mask: true, chestPad: true, shin: true, gear: team.gear });
+  const CATCHER_GEAR = (team) => ({ helmet: false, capBack: true, mask: true, chestPad: true, shin: true, mitt: true, gear: team.gear });
 
   /** 공격·수비 때 입을 두 벌을 달아 둔다. dress()가 지금 반쪽 이닝에 맞는 쪽으로 갈아입힌다. */
   const twoLooks = (actor, away, home) => { actor.looks = { away, home }; actor.look = away; return actor; };
@@ -66,6 +66,13 @@
       root: { x, y: 0, z, yaw: Math.PI + Math.atan2(x, z), scale: 1.35 },
       look: { ...UMP, skin: SKIN[i], shoe: SHOE, hair: '#55505e', face: 'simple' },
     })),
+
+    /** 주심: 앉은 포수 바로 뒤(두 타석 사이)에 서서 판정한다. 마스크를 쓴다. */
+    createHomeUmpire: () => new BB.Actor({
+      id: 'homeUmp', role: 'umpire', clip: 'umpSet', phase: 0.4,
+      root: { x: 0.2, y: 0, z: -2.55, yaw: 0, scale: 1.35 },
+      look: { ...UMP, skin: SKIN[0], shoe: SHOE, hair: '#55505e', face: 'simple', mask: true },
+    }),
 
     /** 포수: 모자를 거꾸로 쓰고 마스크, 가슴 보호대, 정강이 보호대를 찬다. 등번호 2 */
     createCatcher: () => twoLooks(new BB.Actor({ id: 'catcher', role: 'catcher', clip: 'catcherSet', root: ACTORS.catcher, look: null }),

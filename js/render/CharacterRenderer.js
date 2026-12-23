@@ -19,6 +19,8 @@
   const LIGHT = { x: 0.56, y: 0.83 }; // 화면 좌상단 → 우하단
   const WOOD = ['#ffd591', '#e0a052', '#9c6230'];
   const BALL = ['#ffffff', '#f4f0ea', '#b9b2c4'];
+  // 포수·주심 마스크: 검은 가죽 패드와 검은 쇠창살(팀 색이 아니다)
+  const MASK_PAD = ['#4a4452', '#2b2731', '#16131b'], MASK_BAR = '#4b4f5c', STRAP = '#1c1a22';
 
   class CharacterRenderer {
     constructor(ctx, camera) { this.ctx = ctx; this.cam = camera; }
@@ -193,12 +195,37 @@
         { pts: this._blob([[l.ankle, 0.066], [V.mix(l.ankle, l.toe, 0.35), 0.072], [l.toe, 0.06]]), pal: look.shoe },
         { pts: this._blob([[l.knee, 0.094], [cuff, 0.08]]), pal: look.pants },
         { pts: this._blob([[l.hip, 0.125], [l.knee, 0.096]]), pal: look.pants },
-        // 포수 정강이 보호대: 무릎 덮개부터 발등까지
-        ...(look.shin ? [
-          { pts: this._blob([[V.mix(l.knee, l.ankle, 0.08), 0.1], [V.mix(l.knee, l.ankle, 0.55), 0.088], [V.mix(l.ankle, l.toe, 0.2), 0.072]]), pal: look.gear },
-          { pts: this._blob([[l.knee, 0.085]]), pal: look.gear },
-        ] : []),
       ]);
+      if (look.shin) this._shinGuard(l, look);
+    }
+
+    /**
+     * 포수 정강이 보호대: 둥근 무릎 덮개 + 정강이 판(가운데 능선과 마디) + 발등 덮개, 종아리 뒤 검은 끈.
+     * 다리 앞쪽은 발끝 방향으로 잡는다.
+     */
+    _shinGuard(l, look) {
+      const k = this.k, { ctx } = this;
+      const fwd = V.norm(V.sub(l.toe, l.ankle)), at = (p, d) => V.add(p, V.mul(fwd, d * k));
+      const top = V.mix(l.knee, l.ankle, 0.12), low = V.mix(l.knee, l.ankle, 0.92);
+      // 끈(종아리 뒤)은 판보다 먼저 그려 앞에서는 판에 가려진다
+      for (const u of [0.3, 0.62]) this._group([{ pts: this._blob([[V.mix(l.knee, l.ankle, u), 0.084]]), pal: [STRAP, STRAP, STRAP] }]);
+      this._group([
+        { pts: this._blob([[at(top, 0.035), 0.098], [at(V.mix(l.knee, l.ankle, 0.5), 0.04), 0.09], [at(low, 0.03), 0.08]]), pal: look.gear },
+        { pts: this._blob([[at(l.ankle, 0.06), 0.07], [at(V.mix(l.ankle, l.toe, 0.45), 0.03), 0.062]]), pal: look.gear }, // 발등 덮개
+      ]);
+      this._group([{ pts: this._blob([[at(l.knee, 0.055), 0.1]]), pal: look.gear }]); // 무릎 덮개(따로 그려 테두리가 보인다)
+      // 정강이 판의 가운데 능선과 마디: 앞면이 카메라를 볼 때만
+      const face = V.dot(fwd, V.norm(V.sub({ x: this.cam.x, y: this.cam.y, z: this.cam.z }, top)));
+      if (face < 0.15) return;
+      const line = (a, b, w) => { const p = this.cam.project(a), q = this.cam.project(b); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.lineWidth = w * k * p.s; ctx.stroke(); };
+      ctx.save(); ctx.strokeStyle = 'rgba(29,19,48,.55)'; ctx.lineCap = 'round';
+      line(at(V.mix(l.knee, l.ankle, 0.25), 0.13), at(V.mix(l.knee, l.ankle, 0.86), 0.11), 0.012);
+      const side = V.norm({ x: fwd.z, y: 0, z: -fwd.x }); // 다리 옆 방향(수평)
+      for (const u of [0.45, 0.68]) {
+        const c = at(V.mix(l.knee, l.ankle, u), 0.12);
+        line(V.add(c, V.mul(side, 0.06 * k)), V.add(c, V.mul(side, -0.06 * k)), 0.01);
+      }
+      ctx.restore();
     }
 
     _arm(a, look, palm, size) {
@@ -273,16 +300,33 @@
       if (look.chestPad) this._chestPad(sk, look);
     }
 
-    /** 포수 가슴 보호대: 몸통 앞면을 어깨부터 배꼽 아래까지 덮는 두툼한 패드 */
+    /**
+     * 포수 가슴 보호대: 목 아래부터 허리 아래까지 몸통 앞을 덮는 두툼한 패드. 가로 마디(갈비 패드),
+     * 가운데 이음선, 어깨 덮개가 있고, 등에는 X자 고정끈이 지나간다(등번호는 끈 사이로 보인다).
+     */
     _chestPad(sk, look) {
-      const { ctx } = this, pts = [], mid = this._surf(sk, 0.65, 0);
-      if (this._facing(mid.p, mid.n) < -0.25) return; // 등 쪽에서는 어깨끈만 보이므로 생략
-      for (let i = 0; i <= 8; i++) for (const t of [0.22, 0.6, 1.02]) pts.push(this.cam.project(this._surf(sk, t, -1.05 + (i / 8) * 2.1, 1.12).p));
+      const { ctx } = this, k = this.k, mid = this._surf(sk, 0.6, 0);
+      if (this._facing(mid.p, mid.n) < -0.25) { // 등 쪽: X자 끈과 허리끈
+        const strap = (t0, a0, t1, a1) => this._surfLine(sk, Array.from({ length: 9 }, (_, i) => [t0 + ((t1 - t0) * i) / 8, a0 + ((a1 - a0) * i) / 8]), STRAP, 0.022);
+        // 어깨에서 내려와 등번호 아래에서 교차해 반대쪽 옆구리로 간다
+        strap(1.02, Math.PI - 0.95, 0.16, Math.PI + 1.25); strap(1.02, Math.PI + 0.95, 0.16, Math.PI - 1.25);
+        this._surfLine(sk, Array.from({ length: 13 }, (_, i) => [0.2, Math.PI - 1.4 + i * (2.8 / 12)]), STRAP, 0.03);
+        return;
+      }
+      const pts = [];
+      for (let i = 0; i <= 10; i++) for (const t of [0.02, 0.4, 0.8, 1.08]) pts.push(this.cam.project(this._surf(sk, t, -1.2 + (i / 10) * 2.4, 1.18).p));
       const shape = hull(pts);
+      // 어깨 덮개: 보호대 위쪽 양옆에 붙은 둥근 패드
+      const caps = [sk.shL, sk.shR].map((p) => ({ pts: this._blob([[V.add(p, V.add(V.mul(sk.front, 0.04 * k), V.mul(sk.up, 0.02 * k))), 0.085]]), pal: look.gear }));
       this._group([{ pts: shape, pal: look.gear }]);
+      this._group(caps);
       ctx.save(); ctx.beginPath(); this._trace(shape); ctx.clip();
-      for (const t of [0.42, 0.62, 0.82]) this._surfLine(sk, Array.from({ length: 9 }, (_, i) => [t, -1 + i * 0.25]), 'rgba(29,19,48,.45)', 0.012);
-      this._surfLine(sk, Array.from({ length: 6 }, (_, i) => [0.24 + i * 0.16, 0]), 'rgba(29,19,48,.45)', 0.012);
+      const seam = 'rgba(29,19,48,.5)', hi = 'rgba(255,255,255,.22)';
+      for (const t of [0.28, 0.48, 0.68, 0.88]) {
+        this._surfLine(sk, Array.from({ length: 11 }, (_, i) => [t, -1.15 + i * 0.23]), seam, 0.014);
+        this._surfLine(sk, Array.from({ length: 11 }, (_, i) => [t + 0.035, -1.05 + i * 0.21]), hi, 0.008);
+      }
+      this._surfLine(sk, Array.from({ length: 7 }, (_, i) => [0.05 + i * 0.17, 0]), seam, 0.014);
       ctx.restore();
     }
 
@@ -358,38 +402,63 @@
       ]);
 
       // 뒷머리와 구레나룻
-      for (const [a, e, rx, ry] of [[Math.PI, -0.12, 0.95, 0.42], [1.28, 0.12, 0.09, 0.26], [-1.28, 0.12, 0.09, 0.26]]) {
+      // 마스크를 쓰는 포수·주심은 짧게 깎은 뒷머리만 보인다(모자와 마스크 끈이 머리를 덮는다)
+      const nape = look.mask ? [Math.PI, -0.3, 0.62, 0.2] : [Math.PI, -0.12, 0.95, 0.42];
+      for (const [a, e, rx, ry] of [nape, [1.28, 0.12, 0.09, 0.26], [-1.28, 0.12, 0.09, 0.26]]) {
         this._decal(sk, a, e, rx, ry, look.hair, 1.01);
       }
       if (toCam > -0.5) this._face(sk, look);
       this._cap(sk, look);
       if ((toCam >= 0) !== back) brim();
+      if (look.mask) this._harness(sk);
       if (look.mask && toCam > -0.35) this._cage(sk, look);
     }
 
+    /** 마스크를 머리에 고정하는 검은 끈 두 줄(위·아래). 뒤통수로 돌아가며 보이는 구간만 그린다. */
+    _harness(sk) {
+      const { ctx } = this, w = 0.05 * this.k * this.cam.project(sk.head).s;
+      const strap = (e0, e1) => {
+        const pts = Array.from({ length: 21 }, (_, i) => { const a = 0.95 + (i / 20) * (TAU - 1.9); return [a, e0 + (e1 - e0) * Math.sin((i / 20) * Math.PI)]; });
+        ctx.beginPath(); let pen = false;
+        for (const [a, e] of pts) {
+          const p = this._onHead(sk, a, e, 1.1);
+          if (this._facing(p, this._dir(sk, a, e)) < 0.05) { pen = false; continue; }
+          const q = this.cam.project(p);
+          if (pen) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+          pen = true;
+        }
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = INK; ctx.lineWidth = w * 1.45; ctx.stroke();
+        ctx.strokeStyle = STRAP; ctx.lineWidth = w; ctx.stroke();
+      };
+      strap(0.36, 0.5); strap(-0.42, -0.22);
+    }
+
     /**
-     * 포수 마스크: 얼굴 앞에 떠 있는 쇠창살과 테두리 패드, 턱 아래 목 보호대.
-     * 머리 곡면보다 바깥(r)에 그려 얼굴이 창살 사이로 보인다.
+     * 포수·주심 마스크: 얼굴을 감싸는 검은 가죽 패드 테두리, 그 앞의 검은 쇠창살(가로 3줄·세로 2줄),
+     * 턱 아래로 늘어진 목 보호대. 머리 곡면보다 바깥(r)에 그려 얼굴이 창살 사이로 보인다.
      */
     _cage(sk, look) {
       const { ctx } = this, s = this.cam.project(sk.head).s * this.k, r = 1.24;
-      const line = (pts, color, w) => {
+      const line = (pts, color, w, rr = r) => {
         ctx.beginPath();
-        pts.forEach(([a, e], i) => { const q = this.cam.project(this._onHead(sk, a, e, r)); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+        pts.forEach(([a, e], i) => { const q = this.cam.project(this._onHead(sk, a, e, rr)); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
         ctx.strokeStyle = color; ctx.lineWidth = w * s; ctx.stroke();
       };
       const arc = (e, a0, a1) => Array.from({ length: 9 }, (_, i) => [a0 + ((a1 - a0) * i) / 8, e]);
       const col = (a, e0, e1) => Array.from({ length: 7 }, (_, i) => [a, e0 + ((e1 - e0) * i) / 6]);
+      // 이마·볼·턱 패드(얼굴 쪽, 창살 안)
+      for (const [a, e, rx, ry] of [[0, 0.44, 0.78, 0.12], [0.9, -0.15, 0.13, 0.42], [-0.9, -0.15, 0.13, 0.42], [0, -0.74, 0.5, 0.11]]) this._decal(sk, a, e, rx, ry, MASK_PAD[1], 1.12);
       ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      // 테두리 패드(헬멧 색) → 창살(검은 쇠) 순서로 그린다
-      const rim = [...arc(0.42, -0.95, 0.95), ...col(0.95, 0.42, -0.72), ...arc(-0.72, 0.95, -0.95), ...col(-0.95, -0.72, 0.42)];
-      line(rim, INK, 0.075); line(rim, look.cap[0], 0.048);
-      for (const e of [0.12, -0.2, -0.5]) { line(arc(e, -0.9, 0.9), INK, 0.034); line(arc(e, -0.9, 0.9), '#5d6170', 0.018); }
-      for (const a of [-0.3, 0.3]) { line(col(a, 0.4, -0.7), INK, 0.034); line(col(a, 0.4, -0.7), '#5d6170', 0.018); }
+      const rim = [...arc(0.44, -0.97, 0.97), ...col(0.97, 0.44, -0.74), ...arc(-0.74, 0.97, -0.97), ...col(-0.97, -0.74, 0.44)];
+      line(rim, INK, 0.1); line(rim, MASK_PAD[1], 0.072); line(arc(0.44, -0.8, 0.8), MASK_PAD[0], 0.022);
+      for (const e of [0.14, -0.2, -0.52]) { line(arc(e, -0.92, 0.92), INK, 0.04); line(arc(e, -0.92, 0.92), MASK_BAR, 0.022); }
+      for (const a of [-0.28, 0.28]) { line(col(a, 0.42, -0.72), INK, 0.04); line(col(a, 0.42, -0.72), MASK_BAR, 0.022); }
       ctx.restore();
-      // 목 보호대
-      const t = V.add(sk.head, V.add(V.mul(sk.headU, -0.16 * this.k), V.mul(sk.headF, 0.08 * this.k)));
-      this._group([{ pts: this._blob([[t, 0.05], [V.add(t, V.mul(sk.headU, -0.06 * this.k)), 0.045]]), pal: look.cap }]);
+      // 목 보호대: 턱 아래 앞으로 늘어진 판
+      const k = this.k, t0 = V.add(sk.head, V.add(V.mul(sk.headU, -0.2 * k), V.mul(sk.headF, 0.17 * k)));
+      const t1 = V.add(t0, V.add(V.mul(sk.headU, -0.1 * k), V.mul(sk.headF, 0.02 * k)));
+      this._group([{ pts: this._blob([[t0, 0.05], [t1, 0.042]]), pal: MASK_PAD }]);
     }
 
     _face(sk, look) {
@@ -474,6 +543,12 @@
     _glove(p, sk, look) {
       const k = this.k;
       const f = (u, v) => V.add(p, V.add(V.mul(sk.axis, u * k), { x: 0, y: v * k, z: 0 }));
+      if (look.mitt) { // 포수 미트: 손가락 구분 없이 크고 둥글며 테두리가 두툼하다
+        this._group([{ pts: this._blob([[f(0, 0.03), 0.135], [f(0.03, 0.08), 0.12]]), pal: look.glove }]);
+        this._fill(this._blob([[f(0.01, 0.05), 0.075]]), look.glove[2]);
+        this._fill(this._blob([[f(0.01, 0.05), 0.04]]), look.glove[1]);
+        return;
+      }
       this._group([
         { pts: this._blob([[f(0, 0), 0.1], [f(0.02, 0.09), 0.1]]), pal: look.glove },
         { pts: this._blob([[f(0.1, 0.0), 0.045], [f(0.12, 0.09), 0.04]]), pal: look.glove },

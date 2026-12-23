@@ -85,6 +85,8 @@
     },
     // 누심: 무릎에 손을 얹고 타구를 지켜본다
     umpIdle: { duration: 2.6, loop: true, keys: [key(FIELD, 0, { hipY: 0.66, lean: 30, headPitch: -16, hLx: -0.22, hLy: 0.5, hLz: 0.26, hRx: 0.22, hRy: 0.5, hRz: 0.26 })] },
+    // 주심: 포수 어깨 위로 허리를 깊이 숙이고 무릎을 벌려 투구를 본다(타석 화면을 덜 가린다)
+    umpSet: { duration: 2.6, loop: true, keys: [key(FIELD, 0, { hipY: 0.5, lean: 44, headPitch: 18, fLx: -0.36, fRx: 0.36, hLx: -0.26, hLy: 0.4, hLz: 0.22, hRx: 0.26, hRy: 0.4, hRz: 0.22 })] },
     // 포수가 일어나 홈플레이트를 지킨다
     catcherStand: { duration: 2, loop: true, keys: [key(READY, 0, { hipY: 0.74, lean: 14, fLx: -0.26, fRx: 0.26 })] },
 
