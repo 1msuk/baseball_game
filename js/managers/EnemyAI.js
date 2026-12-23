@@ -51,7 +51,7 @@
       if (this.rnd() < this.beanRate(diff, count)) return this._beanBall(diff);
 
       const { ZONE: Z } = BB.CONFIG, b = diff.breaking;
-      const w = { fourseam: (1 - b) * 0.6, twoseam: (1 - b) * 0.4, slider: b * 0.4, curve: b * 0.28, changeup: b * 0.32 };
+      const w = { fourseam: (1 - b) * 0.6, twoseam: (1 - b) * 0.4, slider: b * 0.36, curve: b * 0.25, changeup: b * 0.27, splitter: b * 0.22 };
       if (this.lastType) w[this.lastType] *= 0.45; // 같은 구종 연투를 줄인다
       const type = this._pick(w);
       this.lastType = type;
@@ -68,7 +68,7 @@
       if (this.rnd() > zoneRate) {
         // 존 경계에서 벗어나는 거리. 난이도가 높을수록 폭이 넓지만 유인구로 쓸 얕은 볼도 섞인다.
         const miss = 0.07 + this.rnd() * 0.2 * diff.spread;
-        course = this._pick({ high: 1, low: type === 'curve' || type === 'changeup' ? 2.2 : 1.1, inside: diff.inside, outside: type === 'slider' ? 2.2 : 1.2 });
+        course = this._pick({ high: 1, low: type === 'curve' || type === 'changeup' || type === 'splitter' ? 2.2 : 1.1, inside: diff.inside, outside: type === 'slider' ? 2.2 : 1.2 });
         if (course === 'high') target.y = Z.top + miss;
         if (course === 'low') target.y = Z.bottom - miss;
         if (course === 'inside') target.x = -Z.halfW - miss;

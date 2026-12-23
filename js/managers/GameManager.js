@@ -23,7 +23,8 @@
   const EXIT = Object.freeze({ x: -3.6, z: -0.4 });
   const LINEUP = Object.freeze({ home: ['24', '8', '15', '31', '47', '10', '52', '3', '7'], away: ['51', '9', '33', '4', '27', '12', '44', '6', '19'] });
   const BATTER_OUT = 2.7, BATTER_IN = 0.75; // 걸어 나가는 속도(m/s)와 들어오는 시간(초)
-  const SCREEN_AZ = 0.15, SCREEN_Y = 15; // 중계 스크린이 걸린 방위각 범위(라디안)와 높이(m)
+  const SCREEN_AZ = 0.15, SCREEN_Y = 15;
+  const RESULT_AFTER_TROT = 1.6; // 홈런 연출이 끝난 뒤 결과 안내를 보여 주는 시간(초) // 중계 스크린이 걸린 방위각 범위(라디안)와 높이(m)
   const BEAN_X = -0.82; // 이보다 몸쪽을 겨냥하면 위협구(고의 투구)
   // 상대 타자의 타격 판정 기준. 플레이어 쪽 난이도 판정을 넓혀도 상대 타자는 그대로 두려고 따로 둔다. 실력 차는 bat 값으로 낸다
   const AI_BAT = Object.freeze({ window: 0.07, aimR: 0.23 });
@@ -62,7 +63,8 @@
       this.fielders = BB.Actors.createFielders();
       this.umpires = BB.Actors.createUmpires();
       this.jumbo = { broken: false, brokeAt: 0, hitX: 0, flashUntil: 0 }; // 중계 스크린 상태
-      this.cutin = null;  // 홈런 컷인 진행 상황
+      this.cutin = null;  // 홈런 1인칭 베이스 러닝 연출 진행 상황(화면 버튼을 숨기는 이름은 예전 컷인 그대로 쓴다)
+      this._cutinEnd = -Infinity; // 연출이 끝난 시각. 결과 안내를 그 뒤로 충분히 보여 준다
       this._tvMsg = null; // 스크린 자막
 
       this.pitch = new BB.PitchManager(this.pitcher, this.ai);
@@ -147,6 +149,7 @@
             this._clearPlay();
             const entering = this._nextBatter();
             if (this.notice) this._tvMsg = { text: this.notice.title, tone: this.notice.tone };
+            if (this._booNotice) { this._booNotice = false; this.audio.play('boo', { power: 0.7 }); }
             if (this.defense) { // 수비할 때는 플레이어가 클릭해야 던진다. 안내는 조준을 가리지 않게 잠시 뒤 지운다
               if (this.notice) this.sm.after(2.4, () => { this.notice = null; });
               this._syncDefense();
@@ -204,11 +207,16 @@
             if (outcome.kind === 'hitByPitch') this._stageHit(outcome);
             if (this._batterOut(outcome)) this._swap = true; // 다음 READY에서 새 타자가 걸어 들어온다
             if (outcome.event === 'strikeout') this.sm.after(0.55, () => { this.batter.play('walkSad'); this._leaving = true; });
-            this.sm.after(outcome.hold || 1.5, () => {
+            // 홈런 연출 중이면 끝날 때까지 기다리고, 끝난 뒤에도 결과 안내를 잠시 보여 준다.
+            const next = () => {
+              if (this.cutin) { this.sm.after(0.1, next); return; }
+              const wait = this._cutinEnd + RESULT_AFTER_TROT - this.time;
+              if (wait > 0.02) { this.sm.after(wait, next); return; }
               if (outcome.beaned) this.ai.calm(); // 한 번 맞히고 나면 긴장이 풀린다
               if (outcome.brawl && this.brawlOn) this.sm.go(S.FIGHT);
               else this._advance();
-            });
+            };
+            this.sm.after(outcome.hold || 1.5, next);
           },
           update: (dt) => { if (this.batted) this._stepPlay(dt); if (this.deadBall) this._dropBall(dt); },
         })
@@ -231,6 +239,7 @@
             this._fightSlow = 0;
             Object.assign(this.camera, this._fightShot());
             this.audio.play('tension');
+            this.audio.play('boo', { power: 1 }); // 벤치클리어링에는 관중석에서 야유가 쏟아진다
           },
           update: (dt) => this._updateFight(dt),
           exit: () => {
@@ -264,12 +273,14 @@
     _fixScreen() {
       this.jumbo = { broken: false, brokeAt: 0, hitX: 0, flashUntil: 0 };
       this.cutin = null;
+      this._cutinEnd = -Infinity;
       if (this._cutinShown) { this._cutinShown = false; this.ui.onCutin?.(false); }
     }
 
     /**
      * 홈런 연출. 가운데(스크린 쪽)로 넘어가면 공이 스크린을 깨뜨리고, 다른 방향이면 스크린이 HOME RUN으로 번쩍인다.
-     * 어느 쪽이든 잠시 뒤 애니메이션풍 컷인으로 홈런 타자를 비춘다.
+     * 어느 쪽이든 잠시 뒤 홈런 타자의 1인칭 시점으로 1루·2루·3루를 거쳐 홈까지 달린다(파티 폭죽·불꽃놀이).
+     * 상대 홈런(수비 중)이면 같은 장면을 폭죽 없이 보여 준다.
      */
     _homerCinema() {
       const p = this.batted.p, az = Math.atan2(p.x, p.z), smash = Math.abs(az) < SCREEN_AZ;
@@ -281,16 +292,41 @@
         if (!this.reducedMotion) this.camera.shake(12);
       } else this.jumbo.flashUntil = this.time + 3.2;
       const side = this.defense ? 'away' : 'home';
+      const runs = this.fielding.plan?.type === 'homer' ? this.fielding.plan.moves.length : 1; // 홈런 타구라면 홈을 밟는 사람 수
       this.cutin = {
-        t: 0, delay: smash ? 0.75 : 0.5, dur: 2.6, allowed: this.defense,
-        look: this.batter.looks[side], team: BB.TEAMS[side], number: this.batter.looks[side].number,
+        t: 0, delay: smash ? 0.85 : 0.6, dur: BB.HomerTrot.DURATION, allowed: this.defense, broken: smash,
+        look: this.batter.looks[side], team: BB.TEAMS[side], number: this.batter.looks[side].number, runs,
         dist: Math.round(BB.BattedBall.predict({ x: 0, y: 0.8, z: 0 }, this.swing.hit).distance),
       };
-      this.sm.after(this.cutin.delay - 0.05, () => this.audio.play('whoosh'));
     }
 
-    /** 컷인이 끝날 때까지 남은 시간(초) */
+    /** 연출이 끝날 때까지 남은 시간(초) */
     get cutinLeft() { return this.cutin ? Math.max(0, this.cutin.delay + this.cutin.dur - this.cutin.t) : 0; }
+
+    /** 연출 시간을 dt만큼 진행하고, 그 사이에 일어난 사건(폭죽·베이스 밟기·불꽃·발소리)의 소리를 낸다. */
+    _stepCutin(dt) {
+      const c = this.cutin, from = c.t - c.delay;
+      c.t += dt;
+      const to = c.t - c.delay;
+      if (to > 0) {
+        if (from <= 0) this.audio.play(c.allowed ? 'boo' : 'cheer', { power: c.allowed ? 0.8 : 1 });
+        for (const e of BB.HomerTrot.between(Math.max(from, -1), to)) {
+          if (e.type === 'step') this.audio.play('step');
+          else if (e.type === 'base') { this.audio.play('touch'); if (e.index === 3 && !c.allowed) this.audio.play('cheer', { power: 1 }); }
+          else if (!c.allowed && e.type === 'popper') this.audio.play('popper', { big: e.big });
+          else if (!c.allowed && e.type === 'firework') this.audio.play('firework', { big: e.big });
+        }
+      }
+      if (c.t > c.delay + c.dur) { this.cutin = null; this._cutinEnd = this.time; }
+    }
+
+    /** 연출을 건너뛴다(클릭·터치·Space). 스윙 클릭이 바로 건너뛰지 않도록 시작하고 잠시 뒤부터 받는다. */
+    _skipCutin() {
+      const c = this.cutin;
+      if (!c || c.t < c.delay + 0.5) return false;
+      this.cutin = null; this._cutinEnd = this.time;
+      return true;
+    }
 
     /** 타자가 아웃돼 타석을 떠나는 결과인지(삼진, 뜬공·땅볼·병살 아웃) */
     _batterOut(o) {
@@ -357,6 +393,7 @@
     _playTop() {
       const { rules } = this, runs = this.ai.simulateTop(this.diff);
       rules.playTop(runs);
+      this._booNotice = runs > 0; // 말 공격 안내가 뜰 때 상대 득점에 야유한다
       this.notice = {
         title: `${rules.inning}회말 공격`,
         sub: `${rules.inning}회초 ${BB.TEAMS.away.name} ${runs ? `${runs}점` : '무득점'}`,
@@ -395,7 +432,7 @@
 
     // ───────── 투구(수비) ─────────
 
-    /** 구종 고르기(키 1~4 또는 화면 버튼) */
+    /** 구종 고르기(키 1~5 또는 화면 버튼) */
     selectPitch(type) {
       if (!BB.ACE_PITCHES.includes(type)) return;
       this.aceType = type;
@@ -448,7 +485,7 @@
       const plan = this._aiPlan, off = this.pitch.offset, b = this.batting;
       if (!plan) return false;
       if (plan.dodge && !b.dodged && off >= -0.32) b.dodge();
-      if (plan.swing && !b.swung && off >= plan.dt - 0.13) { b.aim = { ...plan.aim }; b.swing(); this.audio.play('swing'); }
+      if (plan.swing && !b.swung && off >= plan.dt - CONFIG.SWING_LEAD) { b.aim = { ...plan.aim }; b.swing(); this.audio.play('swing'); }
       if (plan.swing && !plan.judged && off >= plan.dt) {
         plan.judged = true;
         const r = b.judge(plan.dt, plan.aim, this.pitch.path.to, AI_BAT);
@@ -686,9 +723,8 @@
     /** 득점·공수교대·경기 종료 문구를 덧붙여 결과 상태로 넘긴다. */
     _show(outcome, info) {
       const { rules } = this, extra = [];
-      if (this.cutin) outcome.hold = Math.max(outcome.hold || 1.5, this.cutinLeft + 1.8); // 홈런 컷인이 끝난 뒤 결과를 충분히 보여 준다
       if (this.defense) { // 수비 중: 실점 문구, 투수 AI의 분노는 쌓지 않는다
-        if (outcome.runs) extra.push(`${outcome.runs}점 실점`);
+        if (outcome.runs) { extra.push(`${outcome.runs}점 실점`); this.audio.play('boo', { power: Math.min(1, 0.65 + outcome.runs * 0.12) }); } // 상대 득점에는 홈 관중이 야유한다
         extra.push(info);
         if (rules.inningOver) { extra.push('3아웃 공수교대'); outcome.hold = Math.max(outcome.hold, 2.1); }
         this.sm.go(S.RESULT, { ...outcome, sub: extra.join(' · ') });
@@ -723,7 +759,7 @@
       if (!this.reducedMotion) this.camera.shake(16 * power);
       this._freeze = 0.04 + 0.1 * power; // 히트스톱: 강한 타격일수록 길게 멈춘다
       this.audio.play('hit', { power });
-      if (power >= 0.6) this.audio.play('cheer', { power: power * 0.6 });
+      if (power >= 0.6 && !this.defense) this.audio.play('cheer', { power: power * 0.6 }); // 홈 관중은 상대 타자의 잘 맞은 타구에는 환호하지 않는다
     }
 
     /** 타구, 야수, 주자를 같은 시계로 진행한다. */
@@ -741,7 +777,11 @@
         if (e === 'bounce' && this.batted.bounces < 4) this.effects.dust(this.batted.p, this.batted.bounces === 1 ? 9 : 4);
         if (e === 'bounce' && this.batted.bounces < 3) this.audio.play('bounce');
         if (e === 'wall') { this.audio.play('wall'); this.effects.dust(this.batted.p, 10); if (!this.reducedMotion) this.camera.shake(4); }
-        if (e === 'homerun') { this.effects.confetti(this.batted.p); this.audio.play('homerun'); this.audio.play('cheer', { power: 1 }); this._homerCinema(); }
+        if (e === 'homerun') {
+          if (this.defense) this.audio.play('aww'); // 상대 홈런: 탄식(연출이 시작되면 야유)
+          else { this.effects.confetti(this.batted.p); this.audio.play('homerun'); this.audio.play('cheer', { power: 1 }); }
+          this._homerCinema();
+        }
       }
     }
 
@@ -805,8 +845,7 @@
         if (['hit', 'homer', 'groundRule'].includes(plan.type)) title = `${title.replace(/!$/, '')} 허용`;
         if (plan.type === 'error') title = '실책으로 출루 허용';
         if (plan.type === 'fly' && plan.sacrifice) title = '희생플라이 허용';
-        if (plan.type === 'homer') this.audio.play('aww');
-        else if (runs || plan.hit || plan.type === 'error') this.audio.play('aww');
+        if (runs || plan.hit || plan.type === 'error' || plan.type === 'homer') { if (!runs) this.audio.play('aww'); } // 실점했다면 _show에서 야유가 나온다
         else { this.audio.play('out'); this.audio.play('cheer', { power: 0.6 }); }
       } else if (plan.type !== 'homer') {
         if (runs) { this.audio.play('score'); this.audio.play('cheer', { power: 0.7 }); }
@@ -821,6 +860,7 @@
     _handle(ev) {
       if (ev.type === 'pause') { this.pause(); return; }
       if (ev.type === 'mute') { this.ui.onMute(this.audio.toggleMute()); return; }
+      if (this.cutin) { if (['primary', 'start'].includes(ev.type)) this._skipCutin(); return; } // 홈런 연출 중 다른 입력은 받지 않는다
       const s = this.state;
       if (s === S.TITLE || s === S.GAME_OVER) {
         if (ev.type === 'start') this.sm.go(S.READY);
@@ -840,7 +880,7 @@
         else if (ev.type === 'secondary') this.fight.dodge();
         return;
       }
-      if (this.defense) { // 투수로 수비 중: 클릭·터치로 던지고 1~4로 구종을 고른다
+      if (this.defense) { // 투수로 수비 중: 클릭·터치로 던지고 1~5로 구종을 고른다
         if (ev.type === 'pitchType' && s === S.READY) this.selectPitch(ev.value);
         if (ev.type === 'primary' && s === S.READY) this._throw();
         return;
@@ -948,7 +988,7 @@
       } else {
         this.sm.update(dt);
         this._stepBatter(dt);
-        if (this.cutin) { this.cutin.t += dt; if (this.cutin.t > this.cutin.delay + this.cutin.dur) this.cutin = null; }
+        if (this.cutin) this._stepCutin(dt);
         if (Boolean(this.cutin) !== this._cutinShown) { this._cutinShown = Boolean(this.cutin); this.ui.onCutin?.(this._cutinShown); }
         for (const a of this.scene) a.update(dt);
         if (this.fielding.batterGone) this.batter.update(dt);
@@ -957,12 +997,15 @@
       if (!this.defense) this.batting.update(this.input.pointer); // 수비 중에는 상대 타자 AI가 조준한다
       this._aimMitt(dt);
       this._syncDefense();
-      if (!this.defense && this.batter.clipName === 'swing' && this.batter.clipTime < 0.13) this.batter.aim = { ...this.batting.aim };
+      if (!this.defense && this.batter.clipName === 'swing' && this.batter.clipTime < CONFIG.SWING_LEAD) this.batter.aim = { ...this.batting.aim };
       this.excitement += ((this.outcome?.homeRun || this.rules.over || this.state === S.FIGHT ? 1 : this.outcome?.runs ? 0.8 : this.batted ? 0.4 : 0.15) - this.excitement) * dt * 1.5;
       if (this.pitcher.angry && (this.showdown || CONFIG.DIFFICULTY[this.diffKey].hintAt < 0.5)) this._steam(dt);
       this.effects.update(dt, this._freeze > 0 ? null : this.ball);
       if (!this.batted) this.fielding.jogHome(dt);
-      this.audio.setCrowd(this.excitement);
+      // 경기 중에는 관중 소리를 깔고 가끔 자연 함성·박수를 낸다. 타이틀·결과 화면에서는 조용히 한다.
+      const live = this.state !== S.TITLE && this.state !== S.GAME_OVER;
+      this.audio.setCrowd(this.excitement, live);
+      this.audio.ambience(dt, live, this.excitement > 0.5 || this.state === S.FIGHT);
       this._updateCamera(dt);
     }
 

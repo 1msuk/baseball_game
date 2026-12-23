@@ -18,7 +18,7 @@
       this.chars = new BB.CharacterRenderer(this.ctx, game.camera);
       this.effects = new BB.EffectsRenderer(this.ctx, game.camera);
       this.hud = new BB.HudRenderer(this.ctx, game.camera);
-      this.cutin = new BB.CutinRenderer(this.ctx);
+      this.trot = new BB.TrotRenderer(this.ctx);
       this.scale = 0;
       this.resize();
       this._ro = new ResizeObserver(() => this.resize());
@@ -73,7 +73,7 @@
         this.hud.draw(game);
         if (!game.defense && !game.batted && !game.outcome?.brawl) this.hud.reticle(game.batting.aim, batter.clipName === 'swing' || game.batting.bunting);
       }
-      if (game.cutin) this.cutin.draw(game.cutin, game.reducedMotion);
+      if (game.cutin) this.trot.draw(game.cutin, game.reducedMotion);
       if (game.countdown > 0) this.hud.resumeCount(game.countdown);
     }
 

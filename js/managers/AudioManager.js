@@ -7,7 +7,7 @@
   'use strict';
 
   const STORE_KEY = 'baseball-brawl:muted';
-  const MAX_VOICES = 24;
+  const MAX_VOICES = 44; // 관중 함성·야유는 목소리 여러 개를 겹쳐 만들기 때문에 넉넉히 둔다
 
   /**
    * 효과음 레시피. s.tone: 음정이 있는 소리, s.noise: 필터를 통과한 잡음
@@ -46,8 +46,47 @@
       s.noise({ f0: 700, f1: 1000, q: 0.7, dur: d, gain: 0.5 * k, attack: d * 0.22 });
       s.noise({ f0: 1700, f1: 2200, q: 1.1, dur: d * 0.9, gain: 0.24 * k, attack: d * 0.18 });
       for (let i = 0; i < 4; i++) s.tone({ type: 'sine', f0: 1500 + i * 170, f1: 2300 + i * 120, dur: 0.28, gain: 0.035 * k, delay: 0.15 + i * 0.21 });
+      RECIPES.roar(s, { power: k * 0.7 }); // 사람 목소리 함성을 겹친다
+      if (k > 0.55) RECIPES.clap(s, { n: Math.round(20 * k), len: d });
     },
     aww: (s) => { s.noise({ f0: 620, f1: 300, q: 1.4, dur: 0.9, gain: 0.32, attack: 0.15 }); },
+    // 관중 목소리. 음정이 조금씩 다른 톱니파 여러 개를 모음 대역(포먼트) 필터에 통과시켜 사람 소리처럼 들리게 한다.
+    roar: (s, p) => { // "와아아" 하고 올라가는 환호
+      const k = p.power ?? 0.5, d = 1.1 + k;
+      for (let i = 0; i < 7; i++) {
+        const f = 210 + Math.random() * 190;
+        s.voice({ f0: f, f1: f * (1.18 + Math.random() * 0.2), dur: d * (0.7 + Math.random() * 0.4), gain: 0.05 * k, attack: 0.18 + Math.random() * 0.25, delay: Math.random() * 0.25, vowel: [850, 1250] });
+      }
+      s.noise({ f0: 900, f1: 1300, q: 0.7, dur: d, gain: 0.22 * k, attack: d * 0.25 });
+    },
+    boo: (s, p) => { // "우우우" 하고 길게 깔리는 야유
+      const k = p.power ?? 0.8, d = 1.9 + 0.6 * k;
+      for (let i = 0; i < 9; i++) {
+        const f = 105 + Math.random() * 75;
+        s.voice({ f0: f, f1: f * (0.88 + Math.random() * 0.06), dur: d * (0.75 + Math.random() * 0.3), gain: 0.075 * k, attack: 0.25 + Math.random() * 0.3, delay: Math.random() * 0.35, vowel: [320, 760] });
+      }
+      s.noise({ type: 'lowpass', f0: 520, f1: 380, dur: d, gain: 0.2 * k, attack: 0.4 });
+    },
+    // 홈런 베이스 러닝 연출
+    step: (s) => s.noise({ type: 'lowpass', f0: 420, f1: 160, dur: 0.06, gain: 0.22 }), // 흙을 밟는 발소리
+    touch: (s) => { s.tone({ f0: 210, f1: 120, dur: 0.1, gain: 0.45 }); s.noise({ type: 'lowpass', f0: 900, f1: 300, dur: 0.08, gain: 0.4 }); }, // 베이스를 밟는 소리
+    popper: (s, p) => { // 파티 폭죽(크래커): '펑' + 종이가 흩날리는 바스락 소리
+      const k = p.big ? 1 : 0.75;
+      s.noise({ type: 'highpass', f0: 1800, f1: 900, dur: 0.05, gain: 0.9 * k });
+      s.tone({ f0: 320, f1: 90, dur: 0.12, gain: 0.5 * k });
+      s.noise({ type: 'bandpass', f0: 5200, f1: 3600, q: 0.9, dur: 0.6, gain: 0.12 * k, delay: 0.05, attack: 0.05 });
+    },
+    firework: (s, p) => { // 불꽃놀이: 휘익 올라가 '쿵' 터지고 '타닥' 불티가 튄다
+      const k = p.big ? 1 : 0.65;
+      s.tone({ type: 'sine', f0: 900, f1: 2600, dur: 0.45, gain: 0.05 * k });
+      s.tone({ f0: 120, f1: 40, dur: 0.5, gain: 0.55 * k, delay: 0.5 });
+      s.noise({ type: 'lowpass', f0: 1600, f1: 160, dur: 0.6, gain: 0.45 * k, delay: 0.5 });
+      for (let i = 0; i < 6; i++) s.noise({ type: 'highpass', f0: 3000, f1: 2500, dur: 0.025, gain: 0.18 * k, delay: 0.62 + i * 0.07 + Math.random() * 0.05 });
+    },
+    clap: (s, p) => { // 박수. 짧은 잡음을 여러 번 흩뿌린다
+      const n = p.n ?? 14, len = p.len ?? 1.2;
+      for (let i = 0; i < n; i++) s.noise({ type: 'bandpass', f0: 1300 + Math.random() * 900, f1: 900, q: 1.3, dur: 0.035, gain: 0.07 + Math.random() * 0.05, delay: Math.random() * len });
+    },
     hitByPitch: (s) => { s.noise({ type: 'lowpass', f0: 900, f1: 200, dur: 0.1, gain: 0.9 }); s.tone({ f0: 190, f1: 60, dur: 0.2, gain: 0.7 }); s.tone({ type: 'sawtooth', f0: 620, f1: 260, dur: 0.28, gain: 0.1, delay: 0.1 }); },
     tension: (s) => { s.tone({ type: 'sawtooth', f0: 73, f1: 69, dur: 1.5, gain: 0.22, attack: 0.1 }); s.tone({ type: 'sawtooth', f0: 110, f1: 116, dur: 1.5, gain: 0.14, attack: 0.3 }); [0, 0.42, 0.84].forEach((d) => s.tone({ f0: 95, f1: 45, dur: 0.22, gain: 0.7, delay: d })); },
     brawl: (s) => { [0, 0.16, 0.32].forEach((d) => { s.tone({ type: 'sine', f0: 1240, f1: 1225, dur: 0.6, gain: 0.2, delay: d }); s.tone({ type: 'sine', f0: 2090, f1: 2070, dur: 0.35, gain: 0.09, delay: d }); }); },
@@ -101,21 +140,52 @@
       this._startCrowd();
     }
 
+    /**
+     * 경기장 바닥에 깔리는 관중 소리. 낮은 웅성거림과 높은 함성 대역 두 겹이고,
+     * 느린 진동(LFO)으로 크기가 출렁여 사람들이 계속 떠드는 것처럼 들린다.
+     */
     _startCrowd() {
-      const { ctx } = this, src = ctx.createBufferSource(), f = ctx.createBiquadFilter();
-      src.buffer = this.buffer; src.loop = true;
-      f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = 0.5;
+      const { ctx } = this;
       this.crowd = ctx.createGain();
       this.crowd.gain.value = 0;
-      src.connect(f).connect(this.crowd).connect(this.master);
-      src.start();
+      this.crowd.connect(this.master);
+      [[520, 0.55, 1, 0.11], [1350, 0.9, 0.45, 0.07]].forEach(([freq, q, gain, rate], i) => {
+        const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+        src.buffer = this.buffer; src.loop = true;
+        f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+        g.gain.value = gain;
+        lfo.frequency.value = rate; depth.gain.value = gain * 0.35;
+        lfo.connect(depth).connect(g.gain);
+        src.connect(f).connect(g).connect(this.crowd);
+        src.start(0, i * 0.7); lfo.start(); // 두 겹이 같은 잡음 위치를 쓰지 않게 시작점을 어긋낸다
+      });
+      this._ambT = 2; // 다음 자연 함성까지 남은 시간(초)
     }
 
-    /** @param {number} level 0(무음)~1(열광). 관중 웅성거림의 크기 */
-    setCrowd(level) {
-      if (!this.ctx || Math.abs(level - this.crowdLevel) < 0.02) return;
-      this.crowdLevel = level;
-      this.crowd.gain.setTargetAtTime(0.02 + level * 0.12, this.ctx.currentTime, 0.4);
+    /**
+     * @param {number} level 0(조용)~1(열광). 관중 소리 크기
+     * @param {boolean} live 경기 중인지. 타이틀·결과 화면에서는 관중 소리를 내린다
+     */
+    setCrowd(level, live = true) {
+      if (!this.ctx) return;
+      const target = live ? 0.07 + level * 0.14 : 0;
+      if (Math.abs(target - this.crowdLevel) < 0.004) return;
+      this.crowdLevel = target;
+      this.crowd.gain.setTargetAtTime(target, this.ctx.currentTime, live ? 0.4 : 0.6);
+    }
+
+    /**
+     * 경기 중 가끔 터지는 자연스러운 함성과 박수. 게임 루프에서 매 스텝 부른다.
+     * @param {number} dt 경과 시간(초), @param {boolean} live 경기 중인지, @param {boolean} quiet 큰 소리가 나는 중이면 이번 차례는 쉰다
+     */
+    ambience(dt, live, quiet = false) {
+      if (!this.ctx || !live || this.held) return;
+      this._ambT -= dt;
+      if (this._ambT > 0) return;
+      this._ambT = 4 + Math.random() * 5;
+      if (quiet) return;
+      if (Math.random() < 0.45) this.play('clap', { n: 10 + Math.floor(Math.random() * 10), len: 1 + Math.random() });
+      else this.play('roar', { power: 0.18 + Math.random() * 0.17 });
     }
 
     /** 일시정지·종료 시 재생 중이던 소리까지 그대로 멈추고, 해제하면 이어서 재생한다. */
@@ -159,6 +229,20 @@
       o.frequency.setValueAtTime(f0, t);
       o.frequency.exponentialRampToValueAtTime(f1, t + dur);
       this._envelope(o, o, { dur, ...rest });
+    }
+
+    /** 사람 목소리 한 개: 톱니파 + 약한 떨림 + 모음 두 대역(vowel) 필터 */
+    voice({ f0, f1, dur, vowel = [700, 1200], ...rest }) {
+      const { ctx } = this, o = ctx.createOscillator(), t = ctx.currentTime + (rest.delay || 0);
+      const vib = ctx.createOscillator(), vd = ctx.createGain(), mix = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      vib.frequency.value = 4 + Math.random() * 3; vd.gain.value = f0 * 0.025;
+      vib.connect(vd).connect(o.frequency);
+      for (const fv of vowel) { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fv; b.Q.value = 4; o.connect(b).connect(mix); }
+      vib.start(t); vib.stop(t + dur + 0.2);
+      this._envelope(mix, o, { dur, ...rest, gain: rest.gain * 3 }); // 좁은 필터를 거치며 줄어든 음량 보정
     }
 
     noise({ type = 'bandpass', f0, f1, q = 0.8, dur, ...rest }) {

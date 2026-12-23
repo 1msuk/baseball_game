@@ -101,7 +101,7 @@
 
     /** 컨택 전후에만 가중치를 줘서 배럴이 조준점을 지나가게 한다. */
     _reachAim(p) {
-      const { clamp } = BB.M, t = this.clipTime, hit = 0.13;
+      const { clamp } = BB.M, t = this.clipTime, hit = BB.CONFIG.SWING_LEAD;
       const w = smooth(clamp(t < hit ? t / hit : 1 - (t - hit) / 0.2, 0, 1));
       if (w <= 0) return;
       const y = clamp(this.aim.y, 0.2, 1.6), reach = 0.72; // 손에서 스위트스폿까지

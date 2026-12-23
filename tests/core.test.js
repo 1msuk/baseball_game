@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-for (const f of ['config', 'core/math', 'core/StateMachine', 'core/Camera', 'physics/PitchTrajectory', 'physics/BattedBall', 'physics/FieldingPlan', 'characters/clips', 'characters/Actor', 'characters/Actors', 'physics/HitBox', 'managers/EnemyAI', 'managers/BaseballRules', 'managers/PitchManager', 'managers/BattingManager', 'managers/FieldingManager', 'managers/FightManager', 'managers/AudioManager', 'managers/StatsManager']) {
+for (const f of ['config', 'core/math', 'core/StateMachine', 'core/Camera', 'core/HomerTrot', 'physics/PitchTrajectory', 'physics/BattedBall', 'physics/FieldingPlan', 'characters/clips', 'characters/Actor', 'characters/Actors', 'physics/HitBox', 'managers/EnemyAI', 'managers/BaseballRules', 'managers/PitchManager', 'managers/BattingManager', 'managers/FieldingManager', 'managers/FightManager', 'managers/AudioManager', 'managers/StatsManager']) {
   require(`../js/${f}.js`);
 }
 const { BB } = globalThis;
@@ -126,7 +126,8 @@ test('투구: 모든 구종이 목표 지점을 정확히 통과하고 궤적은
     near(start.x, release.x); near(start.y, release.y);
     return `${m.x.toFixed(2)},${m.y.toFixed(2)}`;
   });
-  assert.equal(new Set(mids).size, 5);
+  assert.equal(new Set(mids).size, Object.keys(BB.PITCH_TYPES).length);
+  assert.ok(BB.PITCH_TYPES.splitter, '스플리터가 있다');
 });
 
 test('투수 AI: 난이도가 오르면 구속, 변화구 비율, 볼 비율이 모두 오른다', () => {
@@ -141,7 +142,7 @@ test('투수 AI: 난이도가 오르면 구속, 변화구 비율, 볼 비율이 
       time += new BB.PitchTrajectory(p, release, D[k].timeScale).duration;
       if (p.course !== 'body') assert.ok(p.target.x > -0.6);
     }
-    assert.equal(types.size, 5); assert.equal(courses.size, 6);
+    assert.equal(types.size, Object.keys(BB.PITCH_TYPES).length); assert.equal(courses.size, 6);
     return { brk: brk / N, out: out / N, time: time / N };
   };
   const [e, n, h] = ['easy', 'normal', 'hard'].map(stat);
@@ -756,4 +757,41 @@ test('수비: 만루 번트·땅볼은 홈 송구가 빠르면 홈에서 포스�
   assert.equal(solo.moves.find((m) => m.from === 3).to, 3);
   const grounder = field(18, -10, 0, loaded, 1);
   assert.ok(['homeOut', 'doublePlay'].includes(grounder.type) && grounder.throws[0].to === 4, grounder.type);
+});
+
+test('타격: 어려움도 같은 오차로 맞히면 보통과 같은 타구 질이 나온다(뜬공 아웃 과다 방지)', () => {
+  const judge = (k) => new BB.BattingManager({}, {}, () => 0.5).judge(0.03, { x: 0.05, y: 0.76 }, { x: 0, y: 0.8 }, D[k]);
+  const n = judge('normal'), h = judge('hard');
+  assert.ok(n.contact && h.contact);
+  assert.equal(h.grade, n.grade);
+  near(h.hit.speed, n.hit.speed); near(h.hit.launch, n.hit.launch); near(h.hit.spray, n.hit.spray);
+});
+
+test('타격: 스윙은 클릭 SWING_LEAD초 뒤에 판정되고, 그 순간 누르면 정확한 타이밍이다', () => {
+  assert.equal(BB.CLIPS.swing.events.find((e) => e.name === 'contact').t, BB.CONFIG.SWING_LEAD);
+  const r = new BB.BattingManager({}, {}, () => 0.5).judge(0, { x: 0, y: 0.8 }, { x: 0, y: 0.8 }, D.hard);
+  assert.ok(r.contact && r.grade === 'perfect');
+});
+
+test('홈런 연출: 1루·2루·3루를 거쳐 홈으로 돌아오고 사건은 시간순이다', () => {
+  const H = BB.HomerTrot, B = BB.CONFIG.FIELD.base;
+  const start = H.at(0), end = H.at(H.DURATION);
+  near(start.x, 0); near(start.z, 0); near(end.x, 0); near(end.z, 0); assert.ok(end.done);
+  const bases = H.EVENTS.filter((e) => e.type === 'base');
+  assert.deepEqual(bases.map((e) => e.name), ['1루', '2루', '3루', '홈']);
+  const at1 = H.at(bases[0].t); near(at1.x, B, 0.05); near(at1.z, B, 0.05);
+  const at2 = H.at(bases[1].t); near(at2.x, 0, 0.05); near(at2.z, 2 * B, 0.05);
+  for (let i = 1; i < H.EVENTS.length; i++) assert.ok(H.EVENTS[i].t >= H.EVENTS[i - 1].t);
+  assert.ok(H.EVENTS.every((e) => e.t >= 0 && e.t <= H.DURATION));
+  // 너무 느리지도 빠르지도 않게: 베이스 사이 1.1~1.9초
+  for (let i = 0; i < 4; i++) { const d = bases[i].t - (i ? bases[i - 1].t : H.TIME.start); assert.ok(d > 1.1 && d < 1.9, d); }
+  // 사건 구간 나누기: 겹치지 않고 빠짐없이
+  const a = H.between(-1, 3).length + H.between(3, H.DURATION).length;
+  assert.equal(a, H.EVENTS.length);
+  // 시선은 끊기지 않는다(한 스텝 사이 회전이 작다)
+  let worst = 0;
+  for (let t = 0; t < H.DURATION; t += 1 / 120) {
+    let d = Math.abs(H.at(t + 1 / 120).yaw - H.at(t).yaw); if (d > Math.PI) d = 2 * Math.PI - d; worst = Math.max(worst, d);
+  }
+  assert.ok(worst < 0.05, worst);
 });

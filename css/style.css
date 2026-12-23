@@ -158,4 +158,5 @@ kbd { margin-left: .4em; font: inherit; opacity: .6; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* 홈런 컷인 동안은 화면 위 버튼을 숨겨 한 장면처럼 보이게 한다. */
+/* 홈런 1인칭 연출 중에는 화면 버튼을 숨긴다 */
 [data-cutin] :is(#btnBunt, #btnDodge, #btnPause, #btnMute, #pitchPick, #controls) { visibility: hidden; }

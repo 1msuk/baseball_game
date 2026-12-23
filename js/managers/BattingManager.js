@@ -1,12 +1,19 @@
 /**
  * BattingManager.js - 조준, 스윙, 타격 판정.
- * 자동 보정은 없다. 배트가 홈플레이트를 지나는 순간(클릭 0.13초 뒤)의
+ * 자동 보정은 없다. 배트가 홈플레이트를 지나는 순간(클릭 CONFIG.SWING_LEAD초 뒤)의
  * 시간 오차와 조준 오차 두 값만으로 결과가 정해진다.
  */
 (function (BB) {
   'use strict';
 
   const { clamp, lerp } = BB.M;
+
+  /**
+   * 타구 질(속도·발사각·방향)을 잴 때 쓰는 최소 기준 범위. 맞힐 수 있는지는 난이도의 window·aimR로 정하지만,
+   * 맞힌 뒤의 타구 질까지 좁은 범위로 나누면 어려움에서는 같은 오차도 빗맞은 뜬공이 되어 플라이아웃만 늘어난다.
+   * 그래서 판정 범위가 이보다 좁으면 이 값으로 나눈다(보통 단계와 같은 값).
+   */
+  const QUALITY_REF = Object.freeze({ window: 0.082, aimR: 0.28 });
 
   class BattingManager {
     constructor(batter, camera, rnd = Math.random) {
@@ -92,12 +99,15 @@
             : (dx < 0 ? '공이 더 바깥쪽이었다' : '공이 더 몸쪽이었다');
         return { ...base, contact: false, why };
       }
-      const q = clamp(1 - 0.6 * tn * tn - 0.6 * an * an, 0, 1);
-      const grade = tn < 0.32 && an < 0.4 ? 'perfect' : q > 0.72 ? 'good' : q > 0.42 ? 'normal' : 'weak';
+      // 타구 질은 난이도와 상관없이 같은 기준으로 잰다(QUALITY_REF 설명 참고).
+      const W = Math.max(diff.window, QUALITY_REF.window), R = Math.max(diff.aimR, QUALITY_REF.aimR);
+      const tq = Math.abs(dt) / W, aq = Math.hypot(dx, dy) / R;
+      const q = clamp(1 - 0.6 * tq * tq - 0.6 * aq * aq, 0, 1);
+      const grade = tq < 0.32 && aq < 0.4 ? 'perfect' : q > 0.72 ? 'good' : q > 0.42 ? 'normal' : 'weak';
       const rand = (n) => (this.rnd() * 2 - 1) * n;
 
       // 빗맞은 타구는 일부가 배트를 스쳐 뒤로 튄다.
-      if (an > 0.72 && this.rnd() < (an - 0.6) * 1.6) {
+      if (aq > 0.72 && this.rnd() < (aq - 0.6) * 1.6) {
         const side = this.rnd() < 0.5 ? -1 : 1;
         return { ...base, contact: true, grade: 'weak', tip: true, hit: { speed: 18 + this.rnd() * 10, launch: 35 + this.rnd() * 30, spray: side * (115 + this.rnd() * 50) } };
       }
@@ -107,9 +117,9 @@
         hit: {
           speed,
           // 공의 아래를 치면 뜨고 위를 치면 땅으로 간다.
-          launch: clamp(17 - (dy / diff.aimR) * 46 + rand(6), -35, 72),
+          launch: clamp(17 - (dy / R) * 46 + rand(6), -35, 72),
           // 빠르면 당겨 치고(좌측) 늦으면 밀어 친다(우측). 몸쪽 공은 더 당겨진다.
-          spray: clamp((dt / diff.window) * 54 + ball.x * 26 + rand(13), -80, 80),
+          spray: clamp((dt / W) * 54 + ball.x * 26 + rand(13), -80, 80),
         },
       };
     }

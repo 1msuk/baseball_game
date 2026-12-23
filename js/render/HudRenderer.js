@@ -144,8 +144,11 @@
       ctx.strokeStyle = danger ? '#ff5a4d' : 'rgba(255,255,255,.9)'; ctx.lineWidth = danger ? 5 : 3;
       ctx.beginPath(); ctx.arc(p.x, p.y, danger ? 26 : 11, 0, 7); ctx.stroke();
       if (diff.ring || ringOn) {
-        ctx.strokeStyle = 'rgba(255,207,63,.9)';
-        ctx.beginPath(); ctx.arc(p.x, p.y, 11 + (1 - u) * 62, 0, 7); ctx.stroke();
+        // 배트는 클릭 SWING_LEAD초 뒤에 공을 만난다. 원은 그만큼 앞선 '눌러야 하는 순간'에 과녁 크기가 된다.
+        const press = Math.max(0.05, pitch.path.duration - BB.CONFIG.SWING_LEAD), rem = Math.max(0, 1 - pitch.t / press);
+        const now = rem === 0;
+        ctx.strokeStyle = now ? '#ffe14a' : 'rgba(255,207,63,.9)'; ctx.lineWidth = now ? 5 : 3;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 11 + rem * 62, 0, 7); ctx.stroke();
       }
     }
 

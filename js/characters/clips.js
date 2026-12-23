@@ -161,15 +161,6 @@
         gx: 0.2, gy: 1.05, gz: 0.08, batYaw: 0, batPitch: 62,
       })),
     },
-    // 홈런 컷인: 배트를 하늘로 치켜들고 하늘을 올려다본다
-    hrPose: {
-      duration: 1.2, loop: true, still: true,
-      keys: [0, 0.6, 1.2].map((t) => key(BAT, t, {
-        hipX: 0, hipY: 0.8 + (t === 0.6 ? 0.012 : 0), lean: -6, hipYaw: 0, chestYaw: -8, headYaw: 6, headPitch: 14,
-        fLx: -0.3, fRx: 0.3, fLz: 0.04, fRz: -0.04, fLYaw: -20, fRYaw: 20,
-        gx: 0.5, gy: 1.6, gz: 0.04, batYaw: 10, batPitch: 70,
-      })),
-    },
     fistPump: { duration: 1.3, next: 'pitchIdle', keys: [
       key(SET, 0, {}),
       key(SET, 0.2, { hipY: 0.72, lean: 16, chestYaw: 20, hRx: 0.4, hRy: 1.0, hRz: 0.2, hLx: -0.3, hLy: 0.9, hLz: 0.2 }),
@@ -244,7 +235,7 @@
 
     // 하체 → 골반 → 상체 → 손 → 배트 순서로 회전이 전달된다.
     swing: {
-      duration: 0.95, next: 'batIdle', events: [{ t: 0.13, name: 'contact' }],
+      duration: 0.95, next: 'batIdle', events: [{ t: BB.CONFIG.SWING_LEAD, name: 'contact' }],
       keys: [
         key(BAT, 0, {}),
         key(BAT, 0.045, { chestYaw: 24, gx: 0.34, gy: 1.26, fLx: -0.4, fLy: 0.1, batYaw: 142, batPitch: 50 }),

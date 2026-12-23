@@ -70,8 +70,8 @@
   ].map((talk) => Object.freeze(talk.map(([who, text]) => Object.freeze({ who, text })))));
 
   const lines = (list) => Object.freeze(list.map(([who, text]) => Object.freeze({ who, text })));
-  /** 플레이어가 던질 수 있는 구종. 순서대로 키보드 1~4 */
-  BB.ACE_PITCHES = Object.freeze(['fourseam', 'slider', 'curve', 'changeup']);
+  /** 플레이어가 던질 수 있는 구종. 순서대로 키보드 1~5 */
+  BB.ACE_PITCHES = Object.freeze(['fourseam', 'slider', 'curve', 'changeup', 'splitter']);
 
   /** 플레이어(원태인)가 일부러 맞혔을 때의 말싸움. player는 원태인, enemy는 맞은 원정팀 타자다. */
   BB.DEFENSE_TALKS = Object.freeze([
@@ -136,6 +136,9 @@
     // 화면에 보여 주는 구속의 기준. 난이도마다 공이 실제로 날아오는 빠르기(timeScale)가 다르므로
     // 표시 구속 = 투구 구속 × timeScale ÷ SPEED_REF 로 맞춰, 숫자와 체감 속도가 같이 움직이게 한다.
     SPEED_REF: 0.64,
+    // 클릭(터치)부터 배트가 홈플레이트를 지날 때까지의 시간(초). 스윙 동작의 contact 이벤트와 같아야 한다.
+    // 타이밍 원은 공이 도착하는 순간이 아니라 이만큼 앞선 '눌러야 하는 순간'에 다 줄어든다.
+    SWING_LEAD: 0.13,
     // 플레이어가 수비(초)할 때 마운드에 오르는 투수
     ACE: Object.freeze({ name: '원태인', number: '18' }),
     // 태양은 카메라 왼쪽 뒤. 높이 1m당 그림자가 x, z 방향으로 밀리는 거리.

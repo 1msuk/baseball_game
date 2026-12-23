@@ -18,6 +18,8 @@
     slider: Object.freeze({ name: '슬라이더', kmh: [128, 138], bx: 0.52, by: -0.78, k: 2.7, spin: 24 }),
     curve: Object.freeze({ name: '커브', kmh: [112, 123], bx: 0.28, by: -1.75, k: 2.1, spin: -18 }),
     changeup: Object.freeze({ name: '체인지업', kmh: [121, 131], bx: -0.26, by: -1.08, k: 2.6, spin: 12 }),
+    // 포심처럼 오다가 홈 바로 앞에서 뚝 떨어진다(k가 커서 낙차가 늦게 몰린다).
+    splitter: Object.freeze({ name: '스플리터', kmh: [132, 141], bx: -0.1, by: -1.32, k: 3.4, spin: 8 }),
   });
 
   class PitchTrajectory {

@@ -28,7 +28,7 @@
       document.body.toggleAttribute('data-defense', defense);
       document.querySelectorAll('#pitchPick [data-pitch]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pitch === type)));
     },
-    onCutin(on) { document.body.toggleAttribute('data-cutin', on); }, // 홈런 컷인 동안은 화면 버튼을 숨긴다
+    onCutin(on) { document.body.toggleAttribute('data-cutin', on); }, // 홈런 연출 동안은 화면 버튼을 숨긴다
     onBunt(on) { $('btnBunt').setAttribute('aria-pressed', String(on)); },
     onMute(muted) {
       $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
