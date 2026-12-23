@@ -749,7 +749,7 @@ test('수비: 만루 번트·땅볼은 홈 송구가 빠르면 홈에서 포스�
   assert.ok(bunt.moves.find((m) => m.from === 3).out);
   const r = rulesWith({ bases: loaded, outs: 0 });
   assert.equal(r.applyPlay(bunt), 0); // 실점 없음
-  assert.equal(withC[bunt.fielder].pos, '포수');
+  assert.ok(['포수', '투수'].includes(withC[bunt.fielder].pos), withC[bunt.fielder].pos); // 홈 앞 번트는 배터리가 처리한다
   const two = BB.Fielding.plan({ x: 0, y: 0.8, z: 0.2 }, { speed: 9, launch: -14, spray: 4 }, withC, loaded, 2, { bunt: true });
   assert.notEqual(two.type, 'homeOut');
   // 3루 주자만 있을 때 번트: 포수가 빨리 잡으면 주자는 홈으로 뛰지 않는다(무리한 득점 시도 없음)
@@ -794,4 +794,16 @@ test('홈런 연출: 1루·2루·3루를 거쳐 홈으로 돌아오고 사건은
     let d = Math.abs(H.at(t + 1 / 120).yaw - H.at(t).yaw); if (d > Math.PI) d = 2 * Math.PI - d; worst = Math.max(worst, d);
   }
   assert.ok(worst < 0.05, worst);
+});
+
+test('수비: 포수는 두 타석 사이 홈 뒤에 있고, 파울 지역 뜬공은 아무도 잡지 않는다', () => {
+  assert.ok(Math.abs(BB.CATCHER_FIELD.home.x) < 0.3 && BB.CATCHER_FIELD.home.z < -1, '포수 위치');
+  const withC = [...crew, BB.CATCHER_FIELD];
+  let fouls = 0;
+  for (let spray = -80; spray <= 80; spray += 4) for (const launch of [40, 55, 70, 80]) for (const speed of [14, 20, 28]) {
+    const p = BB.Fielding.plan({ x: 0, y: 0.8, z: 0 }, { speed, launch, spray }, withC, [false, false, false], 0);
+    if (p.type === 'fly') assert.ok(BB.BattedBall.isFair(p.point), `파울 지역 포구: spray ${spray} launch ${launch}`);
+    if (p.type === 'foul') fouls++;
+  }
+  assert.ok(fouls > 0);
 });

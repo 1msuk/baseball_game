@@ -48,7 +48,15 @@
       for (const a of scene) this.chars.drawShadow(a, a.root.y * 0.6);
 
       // 공도 캐릭터와 같은 깊이 목록에 넣어 앞뒤 가림을 맞춘다.
-      const items = scene.map((a) => ({ z: a.root.z, draw: () => this.chars.draw(a, { ball: a === pitcher && game.pitch.ballInHand }) }));
+      // 포수는 두 타석 사이 홈 바로 뒤에 서므로, 카메라 바로 앞(8m 안)에 있을 때는 반투명하게 그려 시야를 가리지 않는다.
+      const ghost = (a) => a.role === 'catcher' && Math.hypot(a.root.x - game.camera.x, a.root.z - game.camera.z) < 8 && a.root.z > game.camera.z;
+      const items = scene.map((a) => ({
+        z: a.root.z,
+        draw: () => {
+          if (!ghost(a)) { this.chars.draw(a, { ball: a === pitcher && game.pitch.ballInHand }); return; }
+          ctx.save(); ctx.globalAlpha = 0.38; this.chars.draw(a, {}); ctx.restore();
+        },
+      }));
       if (game.fielding.batterGone) items.push({ z: 0.2, draw: () => this.chars.drawDroppedBat({ x: -0.95, y: 0.05, z: 0.2 }) });
       if (ball) {
         const spin = game.time * (game.batted ? 20 : (game.deadBall ? 6 : game.pitch.path.spec.spin));

@@ -65,7 +65,7 @@
 
   /**
    * 연출 중 일어나는 사건. 시간순으로 정렬돼 있다.
-   * popper: 파티 폭죽(크래커)이 터짐, base: 베이스를 밟음(index 0~3, 3이 홈), firework: 하늘 불꽃(az 방위, seed), step: 발소리
+   * popper: 파티 폭죽(크래커)이 터짐(달리는 내내 이어진다), base: 베이스를 밟음(index 0~3, 3이 홈), firework: 하늘 불꽃(az 방위, seed), step: 발소리
    */
   const EVENTS = Object.freeze((() => {
     const list = [{ t: 0.12, type: 'popper', side: 0 }];
@@ -74,6 +74,8 @@
       list.push({ t, type: 'base', index: i - 1, name: BASE_NAMES[i - 1] });
       list.push({ t: t + 0.02, type: 'popper', side: i % 2 ? 1 : -1, big: i === 4 });
     }
+    // 베이스를 밟을 때뿐 아니라 달리는 내내 좌우 번갈아 파티 폭죽을 터뜨린다.
+    for (let t = 0.75, k = 0; t < DURATION - 0.5; t += 0.62, k++) list.push({ t, type: 'popper', side: k % 2 ? 1 : -1 });
     const rnd = BB.M.seeded(1846);
     for (let t = 0.55; t < DURATION - 0.5; t += 0.42 + rnd() * 0.36) list.push({ t, type: 'firework', spread: rnd() * 2 - 1, seed: Math.floor(rnd() * 1e6) });
     const finish = TIME.start + TIME.run;

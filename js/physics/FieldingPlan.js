@@ -36,6 +36,8 @@
       const { p } = b;
       if (p.y > CATCH_Y || Math.hypot(p.x, p.z) > BB.CONFIG.FIELD.wallR - 0.4) continue;
       if ((Math.abs(p.x) - p.z) / Math.SQRT2 > FOUL_ROOM || p.z < -1) continue;
+      // 파울 지역의 뜬공은 잡지 않는다(파울 플라이 아웃 없음). 떨어지면 그대로 파울이 된다.
+      if (!b.landing && !BB.BattedBall.isFair(p)) continue;
       for (let i = 0; i < fielders.length; i++) {
         const f = fielders[i];
         const range = Math.max(0, b.t - f.react) * f.speed + f.reach;
@@ -68,7 +70,7 @@
     // ── 직접 포구: 타자 아웃 ──
     if (c.air) {
       const moves = [...on.map((i) => ({ from: i, to: i })), { from: 0, to: 1, out: true }];
-      const out = { ...base, type: 'fly', foul: !c.fair, hit: 0, moves, end: t + 0.5 };
+      const out = { ...base, type: 'fly', hit: 0, moves, end: t + 0.5 };
       // 희생플라이: 포구 뒤 태그업한 3루 주자가 송구보다 빠르면 득점
       if (bases[2] && outs < 2 && dist(point, BASES[0]) > 45) {
         const run = t + 0.15 + LEG / RUN.runner;
@@ -158,7 +160,7 @@
    */
   function plan(origin, hit, fielders, bases, outs, { errorRate = 0, rnd = Math.random, bunt = false } = {}) {
     const c = intercept(origin, hit, fielders), clean = decide(c, bases, outs, bunt);
-    if (!OUT_TYPES.includes(clean.type) || clean.foul) return clean;
+    if (!OUT_TYPES.includes(clean.type)) return clean;
 
     // 인필드 플라이: 무사·1사에 1, 2루(또는 만루)이고 내야에 높이 뜬 공이면 잡기 전에 타자 아웃이다.
     // 일부러 떨어뜨려 병살을 노리지 못하게 하는 규칙이므로 놓쳐도 결과가 바뀌지 않는다.

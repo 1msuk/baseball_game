@@ -125,7 +125,8 @@
   };
 
   /** 투수도 수비에 참여한다. 투구 동작 직후라 반응이 느리다. */
-  // home은 공이 맞은 뒤 포수가 서는 자리(홈플레이트 1루 쪽 뒤). 타석에서는 ACTORS.catcher에 앉아 있다.
-  BB.CATCHER_FIELD = Object.freeze({ pos: '포수', home: Object.freeze({ x: 1.2, z: -0.7 }), react: 0.3, speed: 5.2, reach: 1 });
+  // home은 공이 맞은 뒤 포수가 서는 자리: 두 타석 사이, 홈플레이트 바로 뒤(앉아 있던 ACTORS.catcher 자리와 거의 같다).
+  // 예전에는 한쪽 타석 쪽(x 1.2)이라 그쪽 파울 플라이를 모두 잡아 버렸다.
+  BB.CATCHER_FIELD = Object.freeze({ pos: '포수', home: Object.freeze({ x: 0.05, z: -1.5 }), react: 0.2, speed: 6.0, reach: 1 }); // 뒤로 물러난 만큼 번트에는 빨리 튀어나온다
   BB.PITCHER_FIELD = Object.freeze({ pos: '투수', home: Object.freeze({ x: 0, z: ACTORS.pitcher.z - 1 }), react: 0.75, speed: 4.6, reach: 0.9 });
 })(globalThis.BB = globalThis.BB || {});

@@ -817,7 +817,7 @@
         case 'groundRule': title = '인정 2루타!'; break;
         case 'hit': title = plan.hit === 1 ? (far ? '안타!' : '내야 안타!') : `${plan.hit}루타!`; break;
         case 'fly':
-          title = plan.infieldFly ? '인필드 플라이 아웃' : plan.sacrifice ? '희생플라이!' : plan.foul ? '파울 플라이 아웃' : liner ? '직선타 아웃' : `${area} 플라이 아웃`;
+          title = plan.infieldFly ? '인필드 플라이 아웃' : plan.sacrifice ? '희생플라이!' : liner ? '직선타 아웃' : `${area} 플라이 아웃`;
           info = `${who} 포구`; tone = plan.sacrifice ? 'good' : 'bad';
           break;
         case 'error': title = '실책으로 출루!'; info = `${who} 실책`; break;

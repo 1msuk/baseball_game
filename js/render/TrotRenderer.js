@@ -1,5 +1,5 @@
 /**
- * TrotRenderer.js - 홈런 타자 1인칭 베이스 러닝 연출.
+ * TrotRenderer.js - 홈런 타자 베이스 러닝 연출(타자 머리 바로 뒤에서 따라가는 시점).
  * 경기 카메라는 좌우로 돌지 않고 원경을 한 방향으로 미리 구워 두기 때문에, 이 연출은 전용 회전 카메라로
  * 하늘·관중석·담장·내야를 직접 그린다. 경기 장면과 상태는 건드리지 않고 화면 전체를 잠시 덮을 뿐이다.
  * 위치와 사건 시각은 모두 BB.HomerTrot에서 읽고, 파티 폭죽·불꽃놀이도 '사건 이후 경과 시간'의 함수로 그려
@@ -12,7 +12,9 @@
   const T = BB.HomerTrot;
   const W = VIEW.W, H = VIEW.H;
   const INK = '#1d1330', GOLD = '#ffcf3f', FONT = '"Black Han Sans", "Malgun Gothic", sans-serif';
-  const FOCAL = 600, HORIZON = 318, NEAR = 0.35;
+  const FOCAL = 560, HORIZON = 300, NEAR = 0.35;
+  // 따라가는 카메라: 주자 뒤 BACK m, 높이 UP m. 끝에서는 앞으로 돌아 얼굴을 비춘다.
+  const BACK = 3.3, UP = 2.35;
   // 관중석 고리. 실제 구장처럼 홈 뒤까지 감싸도록, 내야 가운데를 중심으로 한 원으로 단순화했다.
   const RING = Object.freeze({ cx: 0, cz: 44, wall: 76, seg: 72 });
   const SHIRTS = ['#f2505a', '#ffd04a', '#fff6e2', '#3fb6b2', '#ff8b3d', '#6fa8ff', '#f48fb1', '#ffffff'];
@@ -25,6 +27,30 @@
       this.ctx = ctx;
       this.eye = { x: 0, y: 1.7, z: 0, cos: 1, sin: 0 };
       this._crowd = this._makeCrowd();
+      // 게임 캐릭터 렌더러에 이 회전 카메라를 끼워 실제 3D 선수를 그린다(project와 위치만 쓴다).
+      const self = this;
+      this.view = {
+        get x() { return self.eye.x; }, get y() { return self.eye.y; }, get z() { return self.eye.z; },
+        project(p) { const c = self._cam(p), d = Math.max(NEAR, c.z), k = FOCAL / d; return { x: W / 2 + c.x * k, y: HORIZON - c.y * k, s: k, d }; },
+      };
+      this.chars = new BB.CharacterRenderer(ctx, this.view);
+      const A = BB.Actors;
+      this.cast = {
+        hero: A.createRunner(0),
+        mates: [1, 2, 3].map((n) => A.createRunner(n)), // 앞선 주자들(같은 팀)
+        nextUp: A.createRunner(3), // 홈에서 맞이하는 다음 타자
+        fielders: [...A.createFielders(), A.createPitcher(), A.createCatcher()],
+        umps: A.createUmpires(),
+      };
+    }
+
+    /** 시각 time의 클립 자세를 그대로 계산한다(누적 상태 없이). 반복하지 않는 클립은 마지막 자세에서 멈춘다. */
+    _pose(a, clip, time, root) {
+      const d = BB.CLIPS[clip].duration;
+      Object.assign(a.root, root);
+      a.clipName = clip; a._fade = 1; a._from = null; a.time = time;
+      a.clipTime = BB.CLIPS[clip].loop ? ((time % d) + d) % d : Math.min(Math.max(0, time), d - 1e-3);
+      a.pose = a._sample(); a.sk = a._solve();
     }
 
     // ───────── 회전 카메라 ─────────
@@ -80,8 +106,12 @@
     draw(c, calm = false) {
       const t = c.t - c.delay;
       if (t < 0 || t > T.DURATION) return;
-      const { ctx } = this, v = T.at(t);
-      this.eye = { x: v.x, y: calm ? 1.72 : v.y, z: v.z, cos: Math.cos(v.yaw), sin: Math.sin(v.yaw), yaw: v.yaw };
+      const { ctx } = this, v = T.at(t), finish = T.TIME.start + T.TIME.run;
+      // 주자 뒤 머리 높이에서 따라간다. 홈에 들어오면 카메라가 주자 둘레를 돌아 앞에서 얼굴을 비춘다.
+      const orbit = v.done ? easeOut((t - finish) / (T.DURATION - finish)) * 3.0 : 0;
+      const yaw = v.yaw + orbit, back = BACK - (v.done ? 0.7 * easeOut((t - finish) / 0.8) : 0);
+      const bob = calm ? 0 : v.y - 1.72;
+      this.eye = { x: v.x - Math.sin(yaw) * back, y: UP + bob * 0.6, z: v.z - Math.cos(yaw) * back, cos: Math.cos(yaw), sin: Math.sin(yaw), yaw };
 
       // 들어올 때와 나갈 때 가운데에서 원이 열리고 닫힌다(조리개 전환).
       const open = Math.min(1, t / 0.32), close = Math.max(0, (t - (T.DURATION - 0.32)) / 0.32);
@@ -89,16 +119,16 @@
       ctx.save();
       ctx.beginPath(); ctx.arc(W / 2, H / 2, 40 + iris * 760, 0, 7); ctx.clip();
       ctx.save();
-      if (!calm && v.roll) { ctx.translate(W / 2, H / 2); ctx.rotate(v.roll); ctx.translate(-W / 2, -H / 2); }
+      if (!calm && v.roll) { ctx.translate(W / 2, H / 2); ctx.rotate(v.roll * 0.5); ctx.translate(-W / 2, -H / 2); }
       this._sky(t);
       this._groundBase();
       this._stands(t, c);
       this._field();
       if (!c.allowed) this._fireworks(t, calm); // 외야 위 하늘에서 터지므로 관중석보다 앞에 그린다
+      this._players(c, t, v);
       ctx.restore();
       if (!c.allowed) this._poppers(t);
-      this._arms(c, v, t, calm);
-      this._overlay(c, t, v);
+      this._overlay(c, t);
       ctx.restore();
       if (!calm && t < 0.1) { ctx.fillStyle = `rgba(255,255,255,${0.8 * (1 - t / 0.1)})`; ctx.fillRect(0, 0, W, H); }
     }
@@ -290,45 +320,70 @@
       }
     }
 
-    /** 1인칭 시점의 두 팔. 걸음에 맞춰 번갈아 흔들고, 홈에 들어오면 두 주먹을 치켜든다. */
-    _arms(c, v, t, calm) {
-      const { ctx } = this, look = c.look || {}, sleeve = look.jersey?.[1] || '#1f5fc4', dark = look.jersey?.[2] || '#143c86', skin = look.skin?.[0] || '#f2c49b';
-      const done = v.done, cheer = done ? Math.min(1, (t - (T.TIME.start + T.TIME.run)) / 0.25) : 0;
-      for (const side of [-1, 1]) {
-        const ph = Math.sin(v.stride * Math.PI + (side < 0 ? 0 : Math.PI)), swing = v.running ? ph : 0;
-        const bx = W / 2 + side * 330, by = H + 60;
-        const fx = W / 2 + side * (250 - swing * 30) - cheer * side * 40, fy = H - 70 - swing * 70 - cheer * (c.allowed ? 0 : 230) + (calm ? 0 : Math.abs(ph) * 6);
-        ctx.lineCap = 'round';
-        for (const [col, w] of [[INK, 74], [sleeve, 62]]) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(fx, fy + 40); ctx.stroke(); }
-        ctx.strokeStyle = dark; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(bx + side * 14, by); ctx.lineTo(fx + side * 14, fy + 44); ctx.stroke();
-        // 주먹
-        ctx.fillStyle = skin; ctx.strokeStyle = INK; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.ellipse(fx, fy, 40, 36, side * 0.3, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.lineWidth = 3;
-        for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(fx - 22, fy - 8 + k * 11); ctx.lineTo(fx + 8, fy - 8 + k * 11); ctx.stroke(); }
+    /**
+     * 경기장의 선수들: 달리는 홈런 타자, 앞서 홈으로 들어가는 같은 팀 주자, 홈에서 기다리는 다음 타자,
+     * 제자리에서 고개를 돌려 주자를 지켜보는 상대 수비 9명, 심판 3명. 먼 사람부터 그려 가림이 맞게 한다.
+     */
+    _players(c, t, v) {
+      const K = this.cast, bat = c.allowed ? 'away' : 'home', field = c.allowed ? 'home' : 'away';
+      const finish = T.TIME.start + T.TIME.run, list = [];
+      const dress = (a, side, extra) => { a.look = extra ? { ...a.looks[side], ...extra } : a.looks[side]; };
+      const face = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
+      // 홈런 타자: 출발 전엔 타구를 바라보며 주먹을 쥐고, 달릴 땐 걸음에 맞춘 달리기, 홈에 오면 환호
+      const H0 = K.hero;
+      dress(H0, bat, { number: c.number });
+      if (t < T.TIME.start) this._pose(H0, 'fistPump', t + 0.3, { x: v.x, z: v.z, yaw: v.yaw, scale: 1.25 });
+      else if (!v.done) this._pose(H0, 'run', (v.stride / 2) * BB.CLIPS.run.duration, { x: v.x, z: v.z, yaw: v.yaw, scale: 1.25 });
+      else this._pose(H0, c.allowed ? 'fistPump' : 'cheer', t - finish, { x: v.x, z: v.z, yaw: v.yaw, scale: 1.25 });
+      list.push(H0);
+      // 앞선 주자: 자기 베이스에서 같은 속도로 달려 먼저 홈인하고, 홈 옆에서 기다린다.
+      const s = T.distanceAt(t), mates = Math.max(0, Math.min(3, (c.runs || 1) - 1));
+      for (let j = 0; j < mates; j++) {
+        const a = K.mates[j], from = 3 - j, d = T.LEG * from + s; // 3루 주자가 가장 앞
+        dress(a, bat);
+        if (d < T.LENGTH) {
+          const p = T.pointAt(d), q = T.pointAt(Math.min(T.LENGTH, d + 1));
+          this._pose(a, 'run', (d / 4.2) * BB.CLIPS.run.duration, { x: p.x, z: p.z, yaw: face(p.x, p.z, q.x, q.z), scale: 1.25 });
+        } else {
+          const since = t - T.timeAtDistance(T.LENGTH - T.LEG * from), k = Math.min(1, since / 0.6);
+          const x = -1.5 - j * 1.1, z = -0.6 - j * 0.4;
+          this._pose(a, 'cheer', since, { x: x * k, z: z * k, yaw: face(x, z, v.x, v.z), scale: 1.25 });
+        }
+        list.push(a);
       }
+      // 다음 타자: 홈 3루 쪽 뒤에서 헬멧을 쓰고 기다린다(출발 화면에서는 카메라 뒤라 가리지 않는다)
+      dress(K.nextUp, bat, { number: c.allowed ? '12' : '47' });
+      this._pose(K.nextUp, t > finish - 1.2 ? 'cheer' : 'runnerIdle', t, { x: -2.9, z: -1.1, yaw: face(-2.9, -1.1, v.x, v.z), scale: 1.25 });
+      list.push(K.nextUp);
+      // 상대 수비: 제자리에서 낙담한 채 주자를 눈으로 좇는다. 투수는 마운드, 포수는 홈 뒤에 선다.
+      K.fielders.forEach((a, i) => {
+        dress(a, field);
+        const home = a.field ? a.field.home : a.role === 'pitcher' ? { x: 0.3, z: BB.CONFIG.ACTORS.pitcher.z } : { x: -2.2, z: -4.3 }; // 포수는 백네트 쪽으로 물러나 있다(출발 화면을 가리지 않게)
+        const clip = a.role === 'catcher' ? 'catcherStand' : 'dejected';
+        this._pose(a, clip, Math.min(t * 0.8, 1.8) + i * 0.05, { x: home.x, z: home.z, yaw: face(home.x, home.z, v.x, v.z), scale: 1.35 });
+        list.push(a);
+      });
+      K.umps.forEach((a) => { const { x, z } = a.root; this._pose(a, 'umpIdle', t + a.phase, { x, z, yaw: face(x, z, v.x, v.z) }); list.push(a); });
+
+      // 카메라 뒤나 너무 가까운 사람은 빼고, 먼 사람부터 그린다.
+      const depth = (a) => this._cam({ x: a.root.x, y: 1, z: a.root.z }).z;
+      const shown = list.map((a) => ({ a, d: depth(a) })).filter((o) => o.d > 0.9).sort((p, q) => q.d - p.d);
+      for (const { a } of shown) this.chars.drawShadow(a, 0);
+      for (const { a } of shown) this.chars.draw(a, {});
     }
 
-    /** 위아래 띠, 시작 제목, 베이스를 밟을 때의 글자, 홈인 글자, 건너뛰기 안내 */
-    _overlay(c, t, v) {
+    /** 위아래 띠와 홈런 자막, 건너뛰기 안내. 베이스를 지날 때의 글자는 없다(폭죽과 홈런 자막만). */
+    _overlay(c, t) {
       const { ctx } = this;
       ctx.fillStyle = INK; ctx.fillRect(0, 0, W, 44); ctx.fillRect(0, H - 34, W, 34);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `17px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,.75)';
       ctx.fillText('클릭하거나 화면을 누르면 건너뜁니다', W / 2, H - 17);
-      ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = `19px ${FONT}`;
-      ctx.fillText(`${c.team?.name || ''} ${c.number}번 · 비거리 ${c.dist}m`, 24, 23);
-      ctx.textAlign = 'right'; ctx.fillStyle = GOLD;
-      ctx.fillText(v.done ? '홈인' : ['1루로', '2루로', '3루로', '홈으로'][v.leg], W - 24, 23);
-
+      // 홈런 자막: 크게 튀어나온 뒤 위쪽에서 계속 맥동한다
       const title = c.allowed ? '홈런 허용..' : '홈런!!';
-      if (t < 1.7) this._bigText(title, W / 2, 150, back(Math.min(1, t / 0.35)), Math.max(0, 1 - Math.max(0, t - 1.35) / 0.35), 104, c.allowed);
-      for (const e of T.EVENTS) {
-        if (e.type !== 'base' || t < e.t || t > e.t + 0.95) continue;
-        const u = t - e.t, home = e.index === 3;
-        const text = home ? (c.allowed ? `${c.runs || 1}점 실점` : `홈인!! ${c.runs || 1}점`) : `${e.name}!`;
-        this._bigText(text, W / 2, home ? 190 : 210, back(Math.min(1, u / 0.25)), Math.max(0, 1 - Math.max(0, u - 0.7) / 0.25), home ? 92 : 64, c.allowed);
-      }
+      const pop = back(Math.min(1, t / 0.35)), settle = easeOut(Math.min(1, Math.max(0, t - 1.2) / 0.5));
+      const size = 112 - 34 * settle, y = 170 - 60 * settle, beat = c.allowed ? 0 : Math.sin(t * 7) * 0.035 * settle;
+      this._bigText(title, W / 2, y, pop * (1 + beat), 1, size, c.allowed);
     }
 
     _bigText(text, x, y, scale, alpha, size, gloomy) {
