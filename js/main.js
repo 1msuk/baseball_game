@@ -30,6 +30,12 @@
     },
     onCutin(on) { document.body.toggleAttribute('data-cutin', on); }, // 홈런 연출 동안은 화면 버튼을 숨긴다
     onBunt(on) { $('btnBunt').setAttribute('aria-pressed', String(on)); },
+    /** 비디오 판독 요청 버튼: 접전 콜로 손해를 봤을 때만 결과 안내 동안 뜬다 */
+    onReview(show, left = 0) {
+      const b = $('btnReview');
+      b.hidden = !show;
+      if (show) b.querySelector('span').textContent = `비디오 판독 요청 · 남은 ${left}회`;
+    },
     onMute(muted) {
       $('btnMute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
       $('btnMute').setAttribute('aria-pressed', String(muted));
@@ -66,6 +72,7 @@
     };
     press('btnBunt', 'bunt');
     press('btnDodge', 'secondary');
+    press('btnReview', 'review');
     // 터치 기기에서는 큰 버튼 배치로 바꾼다. 마우스를 쓰면 원래 배치로 돌아온다.
     const root = document.documentElement;
     /**

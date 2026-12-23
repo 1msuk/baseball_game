@@ -36,6 +36,7 @@
         if (e.target instanceof HTMLButtonElement || (e.target instanceof HTMLInputElement && e.code === 'Space')) return;
         if (e.code === 'Space') { e.preventDefault(); this._push('secondary', true); }
         if (e.code === 'KeyB') this._push('bunt');
+        if (e.code === 'KeyV') this._push('review'); // 비디오 판독 요청
         const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); // 수비할 때 구종 선택
         if (n >= 0) this._push('pitchType', true, false, BB.ACE_PITCHES[n]);
         if (e.code === 'KeyM') this._push('mute');

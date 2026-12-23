@@ -67,6 +67,17 @@
       }
       s.noise({ type: 'lowpass', f0: 520, f1: 380, dur: d, gain: 0.2 * k, attack: 0.4 });
     },
+    // 비디오 판독: 중계 전환음, 정지 화면 셔터, 판정 발표(번복 팡파르 / 원심 유지 둔탁한 소리)
+    review: (s) => {
+      s.noise({ type: 'bandpass', f0: 600, f1: 4000, q: 0.8, dur: 0.35, gain: 0.25, attack: 0.15 });
+      for (const [f, d] of [[660, 0.3], [880, 0.42], [1320, 0.55]]) s.tone({ type: 'square', f0: f, f1: f, dur: 0.12, gain: 0.07, delay: d });
+    },
+    shutter: (s) => { s.noise({ type: 'highpass', f0: 3000, f1: 2000, dur: 0.04, gain: 0.35 }); s.noise({ type: 'highpass', f0: 2600, f1: 1800, dur: 0.05, gain: 0.25, delay: 0.07 }); },
+    overturn: (s) => {
+      for (const [f, d] of [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.32]]) s.tone({ type: 'triangle', f0: f, f1: f, dur: 0.35, gain: 0.16, delay: d });
+      RECIPES.roar(s, { power: 0.6 });
+    },
+    uphold: (s) => { s.tone({ f0: 180, f1: 90, dur: 0.4, gain: 0.4 }); s.tone({ type: 'square', f0: 392, f1: 392, dur: 0.25, gain: 0.06, delay: 0.05 }); },
     // 홈런 베이스 러닝 연출
     step: (s) => s.noise({ type: 'lowpass', f0: 420, f1: 160, dur: 0.06, gain: 0.22 }), // 흙을 밟는 발소리
     touch: (s) => { s.tone({ f0: 210, f1: 120, dur: 0.1, gain: 0.45 }); s.noise({ type: 'lowpass', f0: 900, f1: 300, dur: 0.08, gain: 0.4 }); }, // 베이스를 밟는 소리

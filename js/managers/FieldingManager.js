@@ -76,9 +76,22 @@
       return r;
     }
 
-    start(origin, hit, bases, outs, errorRate = 0, bunt = false) {
+    /** @param {(p:object) => object} [adjust] 계획을 시작 전에 바꾼다(심판 콜 반영) */
+    start(origin, hit, bases, outs, errorRate = 0, bunt = false, adjust = null) {
       // 포수도 타구를 처리한다(홈플레이트 앞 번트·땅볼). 인덱스는 everyone 기준이다.
       const p = plan(origin, hit, this.everyone.map((c) => c.field), bases, outs, { errorRate, bunt });
+      return this._begin(adjust ? adjust(p) : p, origin, hit);
+    }
+
+    /** 낫아웃: 포수가 홈 뒤로 빠진 공을 주워 송구한다. */
+    startNotOut(origin, hit, bases, outs, adjust = null) {
+      const ci = this.everyone.indexOf(this.catcher);
+      if (ci < 0) throw new Error('낫아웃에는 포수가 필요합니다.');
+      const p = BB.Fielding.notOut(origin, hit, this.everyone.map((c) => c.field), ci, bases, outs);
+      return this._begin(adjust ? adjust(p) : p, origin, hit);
+    }
+
+    _begin(p, origin, hit) {
       this.plan = p;
       for (const c of this.everyone) c.away = false;
       this.t = 0;

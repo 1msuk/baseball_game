@@ -7,7 +7,8 @@
   'use strict';
 
   const { lerp, clamp } = BB.M;
-  const COURSE = Object.freeze({ zone: '스트라이크존', high: '높은 공', low: '낮은 공', inside: '몸쪽 공', outside: '바깥쪽 공', body: '몸을 향한 공' });
+  const DIRT_TYPES = Object.freeze(['curve', 'changeup', 'splitter', 'slider']), DIRT_RATE = 0.28;
+  const COURSE = Object.freeze({ zone: '스트라이크존', high: '높은 공', low: '낮은 공', dirt: '원바운드', inside: '몸쪽 공', outside: '바깥쪽 공', body: '몸을 향한 공' });
 
   /** 고의 투구가 겨냥하는 부위(홈플레이트 평면 좌표). 머리는 겨냥하지 않는다. */
   const BEAN_SPOTS = Object.freeze([{ x: -1.1, y: 0.98 }, { x: -1.08, y: 0.62 }, { x: -1.08, y: 1.14 }]);
@@ -77,6 +78,12 @@
       // 정상 투구는 타자 몸에 닿지 않는 범위로 제한하고, 제구 실수만 따로 몸쪽으로 보낸다.
       target.x = clamp(target.x, -0.56, 0.62);
       target.y = clamp(target.y, 0.16, 1.5);
+      // 원바운드 유인구: 2스트라이크에서 떨어지는 변화구를 홈 앞 땅에 꽂아 헛스윙을 노린다(낫아웃이 나올 수 있다).
+      if (count.strikes === 2 && DIRT_TYPES.includes(type) && this.rnd() < DIRT_RATE) {
+        course = 'dirt';
+        target.x = within(Z.halfW * 0.7);
+        target.y = -0.25 - this.rnd() * 0.25; // 땅속 목표 = 홈 앞에서 튄다(PitchTrajectory)
+      }
       if (this.rnd() < diff.wild) {
         course = 'body';
         target.x = -0.72 - this.rnd() * 0.36;

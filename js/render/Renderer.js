@@ -19,6 +19,7 @@
       this.effects = new BB.EffectsRenderer(this.ctx, game.camera);
       this.hud = new BB.HudRenderer(this.ctx, game.camera);
       this.trot = new BB.TrotRenderer(this.ctx);
+      this.reviewArt = new BB.ReviewRenderer(this.ctx, game.camera);
       // 카메라 바로 앞의 포수·주심은 이 별도 캔버스에 또렷하게 그린 뒤 통째로 옅게 덮는다.
       // 사람을 바로 반투명으로 그리면 부위마다 외곽선이 겹쳐 비쳐 지저분해진다.
       this.ghostCanvas = document.createElement('canvas');
@@ -46,9 +47,12 @@
     render() {
       const { ctx, game } = this;
       ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+      if (game.state === S.REVIEW) { // 판독 중계 카메라는 미리 구운 하늘 위쪽이 빌 수 있어 하늘색을 깔아 둔다
+        ctx.fillStyle = '#2388c6'; ctx.fillRect(0, 0, VIEW.W, VIEW.H);
+      }
       this.field.draw(game.time, game.excitement, game.tv);
 
-      const { pitcher, batter, ball } = game, playing = ![S.TITLE, S.GAME_OVER, S.FIGHT].includes(game.state);
+      const { pitcher, batter, ball } = game, playing = ![S.TITLE, S.GAME_OVER, S.FIGHT, S.REVIEW].includes(game.state); // 판독 중에는 평소 HUD 대신 중계 그래픽만
       // 카메라는 늘 +z를 본다. 카메라 뒤(또는 바로 옆)의 사람은 보이지 않으므로 그리지 않는다
       // (수비 때 포수 시점이면 포수 자신과 뒤의 주심이 여기에 걸린다).
       const scene = game.scene.filter((a) => a.root.z - game.camera.z > 0.7);
@@ -100,8 +104,9 @@
       if (playing) {
         if (game.showdown) this.hud.showdown(game.showdown, batter, pitcher, game.time);
         this.hud.draw(game);
-        if (!game.defense && !game.batted && !game.outcome?.brawl) this.hud.reticle(game.batting.aim, batter.clipName === 'swing' || game.batting.bunting);
+        if (!game.defense && !game.batted && !game.outcome?.brawl && game.state !== S.REVIEW) this.hud.reticle(game.batting.aim, batter.clipName === 'swing' || game.batting.bunting);
       }
+      if (game.state === S.REVIEW) this.reviewArt.draw(game); // 비디오 판독 중계 그래픽
       if (game.cutin) this.trot.draw(game.cutin, game.reducedMotion);
       if (game.countdown > 0) this.hud.resumeCount(game.countdown);
     }

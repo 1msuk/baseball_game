@@ -22,6 +22,8 @@
     splitter: Object.freeze({ name: '스플리터', kmh: [132, 141], bx: -0.1, by: -1.32, k: 3.4, spin: 8 }),
   });
 
+  const BOUNCE_E = 0.42; // 원바운드 반발 계수
+
   class PitchTrajectory {
     /** @param {{type:string, kmh:number, target:{x:number,y:number}}} pitch */
     constructor(pitch, release, timeScale) {
@@ -30,13 +32,31 @@
       this.from = { ...release };
       this.to = { x: pitch.target.x, y: pitch.target.y, z: 0 };
       this.duration = release.z / ((pitch.kmh / 3.6) * timeScale);
+      // 원바운드: 목표 높이가 땅속(음수)이면 홈플레이트 앞에서 땅에 닿아 튀어 오른다.
+      // 땅에 닿는 진행률(bounceU)을 미리 찾아 두고, 그 뒤로는 땅 아래로 들어갈 궤적을 위로 접어(반발 BOUNCE_E) 그린다.
+      this.bounceU = null;
+      if (this.to.y < 0) {
+        const r = BB.CONFIG.BALL.judgeR;
+        for (let i = 1; i <= 400; i++) { const u = i / 400; if (this._rawY(u) < r) { this.bounceU = u; break; } }
+      }
     }
 
+    /** 땅을 무시한 높이 */
+    _rawY(u) { const b = Math.pow(Math.max(0, u), this.spec.k) - u; return this.from.y + (this.to.y - this.from.y) * u + this.spec.by * b; }
+
+    /** 원바운드 공인지(땅에 튀기는 공) */
+    get bounce() { return this.bounceU !== null; }
+
+    /** 땅에 닿는 지점(원바운드가 아니면 null) */
+    get bouncePoint() { return this.bounce ? this.at(this.bounceU * this.duration) : null; }
+
     at(t) {
-      const u = t / this.duration, b = Math.pow(Math.max(0, u), this.spec.k) - u;
+      const u = t / this.duration, b = Math.pow(Math.max(0, u), this.spec.k) - u, r = BB.CONFIG.BALL.judgeR;
+      const raw = this._rawY(u);
+      const y = this.bounceU !== null && u >= this.bounceU ? r + (r - raw) * BOUNCE_E : Math.max(r, raw);
       return {
         x: this.from.x + (this.to.x - this.from.x) * u + this.spec.bx * b,
-        y: Math.max(BB.CONFIG.BALL.judgeR, this.from.y + (this.to.y - this.from.y) * u + this.spec.by * b),
+        y,
         z: this.from.z * (1 - u),
       };
     }

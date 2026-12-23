@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>BASEBALL BRAWL</title>
-<link rel="icon" type="image/svg+xml" href="assets/logo.svg?v=1.12.0">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg?v=1.13.0">
 <meta name="claude:search" content="카툰풍 2.5D 야구 아케이드 게임. 타자 뒤쪽 시점에서 날아오는 다섯 구종의 공을 마우스로 조준하고 타이밍에 맞춰 클릭해 친다. 수비수가 공을 쫓고 주자가 달리며 볼넷, 삼진, 병살, 득점을 판정하는 3이닝 경기다. 몸으로 날아오는 공은 피할 수 있고 실수와 고의 사구를 구분한다. 고의 사구면 벤치클리어링이 벌어져 투수와 머리, 상체, 복부를 노리는 만화풍 격투를 한다. 난이도는 세 단계다. 노을빛 구장, 관중석, 중계 화면풍 점수판.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
-<link rel="stylesheet" href="css/style.css?v=1.12.0">
+<link rel="stylesheet" href="css/style.css?v=1.13.0">
 </head>
 <body>
 <main id="stage">
@@ -36,6 +36,7 @@
     <button id="btnPause" type="button">일시정지<kbd>Esc</kbd></button>
   </div>
   <button id="btnBunt" type="button" aria-pressed="false">번트<kbd>B</kbd></button>
+  <button id="btnReview" type="button" hidden><span>비디오 판독 요청</span><kbd>V</kbd></button>
   <div id="pitchPick" hidden role="group" aria-label="구종 고르기">
     <button type="button" data-pitch="fourseam">포심<kbd>1</kbd></button>
     <button type="button" data-pitch="slider">슬라이더<kbd>2</kbd></button>
@@ -115,35 +116,37 @@
 </div>
 <!-- ?v= 는 package.json의 version과 같게 올린다. 배포 직후 브라우저에 저장된 이전 파일이 새 파일과 섞이는 것을 막는다. -->
 <!-- 로드 순서 = 의존 순서. file:// 실행을 위해 ES 모듈 대신 일반 스크립트를 사용한다. -->
-<script src="js/config.js?v=1.12.0"></script>
-<script src="js/core/math.js?v=1.12.0"></script>
-<script src="js/core/StateMachine.js?v=1.12.0"></script>
-<script src="js/core/Camera.js?v=1.12.0"></script>
-<script src="js/core/HomerTrot.js?v=1.12.0"></script>
-<script src="js/physics/PitchTrajectory.js?v=1.12.0"></script>
-<script src="js/physics/BattedBall.js?v=1.12.0"></script>
-<script src="js/physics/FieldingPlan.js?v=1.12.0"></script>
-<script src="js/characters/clips.js?v=1.12.0"></script>
-<script src="js/characters/Actor.js?v=1.12.0"></script>
-<script src="js/characters/Actors.js?v=1.12.0"></script>
-<script src="js/physics/HitBox.js?v=1.12.0"></script>
-<script src="js/managers/InputManager.js?v=1.12.0"></script>
-<script src="js/managers/AudioManager.js?v=1.12.0"></script>
-<script src="js/managers/BaseballRules.js?v=1.12.0"></script>
-<script src="js/managers/EnemyAI.js?v=1.12.0"></script>
-<script src="js/managers/StatsManager.js?v=1.12.0"></script>
-<script src="js/managers/PitchManager.js?v=1.12.0"></script>
-<script src="js/managers/BattingManager.js?v=1.12.0"></script>
-<script src="js/managers/FieldingManager.js?v=1.12.0"></script>
-<script src="js/managers/FightManager.js?v=1.12.0"></script>
-<script src="js/render/FieldRenderer.js?v=1.12.0"></script>
-<script src="js/render/CharacterRenderer.js?v=1.12.0"></script>
-<script src="js/render/EffectsRenderer.js?v=1.12.0"></script>
-<script src="js/render/HudRenderer.js?v=1.12.0"></script>
-<script src="js/render/TrotRenderer.js?v=1.12.0"></script>
-<script src="js/render/Renderer.js?v=1.12.0"></script>
-<script src="js/managers/GameManager.js?v=1.12.0"></script>
-<script src="js/statsView.js?v=1.12.0"></script>
-<script src="js/main.js?v=1.12.0"></script>
+<script src="js/config.js?v=1.13.0"></script>
+<script src="js/core/math.js?v=1.13.0"></script>
+<script src="js/core/StateMachine.js?v=1.13.0"></script>
+<script src="js/core/Camera.js?v=1.13.0"></script>
+<script src="js/core/HomerTrot.js?v=1.13.0"></script>
+<script src="js/physics/PitchTrajectory.js?v=1.13.0"></script>
+<script src="js/physics/BattedBall.js?v=1.13.0"></script>
+<script src="js/physics/FieldingPlan.js?v=1.13.0"></script>
+<script src="js/characters/clips.js?v=1.13.0"></script>
+<script src="js/characters/Actor.js?v=1.13.0"></script>
+<script src="js/characters/Actors.js?v=1.13.0"></script>
+<script src="js/physics/HitBox.js?v=1.13.0"></script>
+<script src="js/managers/InputManager.js?v=1.13.0"></script>
+<script src="js/managers/AudioManager.js?v=1.13.0"></script>
+<script src="js/managers/BaseballRules.js?v=1.13.0"></script>
+<script src="js/managers/EnemyAI.js?v=1.13.0"></script>
+<script src="js/managers/StatsManager.js?v=1.13.0"></script>
+<script src="js/managers/PitchManager.js?v=1.13.0"></script>
+<script src="js/managers/BattingManager.js?v=1.13.0"></script>
+<script src="js/managers/FieldingManager.js?v=1.13.0"></script>
+<script src="js/managers/FightManager.js?v=1.13.0"></script>
+<script src="js/render/FieldRenderer.js?v=1.13.0"></script>
+<script src="js/render/CharacterRenderer.js?v=1.13.0"></script>
+<script src="js/render/EffectsRenderer.js?v=1.13.0"></script>
+<script src="js/render/HudRenderer.js?v=1.13.0"></script>
+<script src="js/render/TrotRenderer.js?v=1.13.0"></script>
+<script src="js/render/ReviewRenderer.js?v=1.13.0"></script>
+<script src="js/render/Renderer.js?v=1.13.0"></script>
+<script src="js/managers/ReviewManager.js?v=1.13.0"></script>
+<script src="js/managers/GameManager.js?v=1.13.0"></script>
+<script src="js/statsView.js?v=1.13.0"></script>
+<script src="js/main.js?v=1.13.0"></script>
 </body>
 </html>

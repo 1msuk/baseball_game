@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-for (const f of ['config', 'core/math', 'core/StateMachine', 'core/Camera', 'core/HomerTrot', 'physics/PitchTrajectory', 'physics/BattedBall', 'physics/FieldingPlan', 'characters/clips', 'characters/Actor', 'characters/Actors', 'physics/HitBox', 'managers/EnemyAI', 'managers/BaseballRules', 'managers/PitchManager', 'managers/BattingManager', 'managers/FieldingManager', 'managers/FightManager', 'managers/AudioManager', 'managers/StatsManager']) {
+for (const f of ['config', 'core/math', 'core/StateMachine', 'core/Camera', 'core/HomerTrot', 'physics/PitchTrajectory', 'physics/BattedBall', 'physics/FieldingPlan', 'characters/clips', 'characters/Actor', 'characters/Actors', 'physics/HitBox', 'managers/EnemyAI', 'managers/BaseballRules', 'managers/PitchManager', 'managers/BattingManager', 'managers/FieldingManager', 'managers/FightManager', 'managers/AudioManager', 'managers/StatsManager', 'managers/ReviewManager']) {
   require(`../js/${f}.js`);
 }
 const { BB } = globalThis;
@@ -806,4 +806,89 @@ test('수비: 포수는 두 타석 사이 홈 뒤에 있고, 파울 지역 뜬�
     if (p.type === 'foul') fouls++;
   }
   assert.ok(fouls > 0);
+});
+
+test('원바운드: 땅속을 겨눈 공은 홈 앞에서 튀어 낮게 들어오고, 정상 공은 튀지 않는다', () => {
+  const rel = { x: 0.3, y: 1.9, z: 18.3 };
+  const dirt = new BB.PitchTrajectory({ type: 'curve', kmh: 120, target: { x: 0, y: -0.35 } }, rel, 0.64);
+  assert.ok(dirt.bounce);
+  assert.ok(dirt.bouncePoint.z > 0.5 && dirt.bouncePoint.z < 4, dirt.bouncePoint.z);
+  const plate = dirt.at(dirt.duration);
+  assert.ok(plate.y > 0.05 && plate.y < BB.CONFIG.ZONE.bottom, plate.y);
+  assert.ok(!BB.PitchTrajectory.inZone(plate), '원바운드는 볼');
+  for (let t = 0; t <= dirt.duration; t += dirt.duration / 200) assert.ok(dirt.at(t).y >= BB.CONFIG.BALL.judgeR - 1e-9);
+  const normal = new BB.PitchTrajectory({ type: 'curve', kmh: 120, target: { x: 0, y: 0.5 } }, rel, 0.64);
+  assert.ok(!normal.bounce);
+});
+
+test('낫아웃: 포수가 공을 주워 1루에 던져 타자를 잡고, 공이 멀리 빠지면 타자가 산다', () => {
+  const crew = [...BB.Actors.createFielders().map((a) => a.field), BB.PITCHER_FIELD, BB.CATCHER_FIELD], ci = crew.length - 1;
+  const origin = { x: 0.15, y: 0.12, z: -1.0 };
+  for (const spray of [110, 180, 250]) {
+    const near = BB.Fielding.notOut(origin, { speed: 4, launch: 6, spray }, crew, ci, [false, false, false], 0);
+    assert.equal(near.type, 'groundOut'); assert.ok(near.notOut); assert.equal(near.fielder, ci);
+    assert.equal(near.throws.at(-1).to, 1);
+    assert.ok(near.moves.find((m) => m.from === 0).out);
+  }
+  const far = BB.Fielding.notOut(origin, { speed: 12.5, launch: 6, spray: 180 }, crew, ci, [false, false, false], 0);
+  assert.equal(far.type, 'notOutSafe'); assert.equal(far.hit, 0);
+  const rules = new BB.BaseballRules(); rules.strikes = 2;
+  rules.applyPlay(far);
+  assert.deepEqual(rules.bases, [true, false, false]);
+  assert.equal(rules.stats.strikeouts, 1, '낫아웃 출루도 기록상 삼진');
+  assert.equal(rules.stats.hits, 0);
+});
+
+test('비디오 판독: 1루 접전 콜, 판정 바꾸기, 라인 판정, 손해 본 쪽', () => {
+  const crew = [...BB.Actors.createFielders().map((a) => a.field), BB.PITCHER_FIELD, BB.CATCHER_FIELD];
+  const o = { x: 0, y: 0.8, z: 0 };
+  const safe = BB.Fielding.plan(o, { speed: 18, launch: -4, spray: -32 }, crew, [false, false, false], 0);
+  const out = BB.Fielding.plan(o, { speed: 18, launch: -12, spray: -24 }, crew, [false, false, false], 0);
+  assert.equal(safe.type, 'hit'); assert.ok(safe.bang.runner < safe.bang.ball);
+  assert.equal(out.type, 'groundOut'); assert.ok(out.bang.runner > out.bang.ball);
+  const R = new BB.ReviewManager(() => 0.5);
+  R._gauss = () => 0; // 오차 없는 심판은 늘 맞게 부른다
+  let r = R.callBase(safe);
+  assert.equal(r.plan, safe); assert.equal(r.candidate.truth, 'safe'); assert.equal(r.candidate.call, 'safe');
+  R._gauss = () => 3; // 크게 틀린 눈: 세이프를 아웃으로
+  r = R.callBase(safe);
+  assert.equal(r.candidate.call, 'out'); assert.equal(r.plan.type, 'groundOut');
+  assert.ok(r.plan.moves.find((m) => m.from === 0).out); assert.equal(r.plan.throws.at(-1).to, 1);
+  assert.equal(BB.ReviewManager.hurt(r.candidate), 'bat');
+  R._gauss = () => -3; // 아웃을 세이프로
+  r = R.callBase(out);
+  assert.equal(r.plan.type, 'hit'); assert.equal(r.plan.hit, 1); assert.ok(!r.plan.moves.find((m) => m.from === 0).out);
+  assert.equal(BB.ReviewManager.hurt(r.candidate), 'field');
+  // 접전이 아니면 판독 대상이 아니다
+  const easy = BB.Fielding.plan(o, { speed: 30, launch: -6, spray: 0 }, crew, [false, false, false], 0);
+  if (easy.bang && Math.abs(easy.bang.runner - easy.bang.ball) > BB.ReviewManager.CLOSE.base) assert.equal(R.callBase(easy).candidate, null);
+  // 라인: 안쪽 20cm 페어를 파울로 잘못 부를 수 있고, 멀리 떨어진 공은 대상이 아니다
+  const L = { x: 30, y: 0, z: 30 + 0.2 * Math.SQRT2 };
+  R._gauss = () => -2;
+  const lc = R.callLine(L, 2, true);
+  assert.equal(lc.truth, 'fair'); assert.equal(lc.call, 'foul'); assert.ok(Math.abs(lc.margin - 0.2) < 1e-9);
+  assert.equal(R.callLine({ x: 10, y: 0, z: 30 }, 2, true), null);
+  // 병살 ↔ 포스아웃 변환
+  const dp = BB.Fielding.plan(o, { speed: 30, launch: -8, spray: 8 }, crew, [true, false, false], 0);
+  if (dp.type === 'doublePlay') {
+    const s = BB.ReviewManager.toSafe(dp);
+    assert.equal(s.type, 'forceOut'); assert.equal(s.moves.filter((m) => m.out).length, 1);
+    assert.equal(BB.ReviewManager.toOut(s).type, 'doublePlay');
+  }
+});
+
+test('비디오 판독: 녹화 재생과 요청 횟수(번복이면 그대로, 유지면 하나 줄어든다)', () => {
+  const R = new BB.ReviewManager(), a = BB.Actors.createRunner(0);
+  for (let i = 0; i <= 120; i++) { a.root.x = i * 0.1; a.update(1 / 60); R.record(i / 60, [a], { x: i, y: 1, z: 0 }); }
+  a.root.x = 99;
+  R.begin({ kind: 'base', truth: 'safe', call: 'out', margin: -0.05, keyT: 1.5, at: { x: 1, y: 0, z: 1 } }, 'player', '팀');
+  assert.equal(R.phase, 'intro'); assert.equal(R.left.player, 1);
+  let n = 0; while (!R.step(1 / 30) && n++ < 1000) assert.ok(R.scene.length === 1);
+  assert.ok(n < 1000, '판독이 끝난다');
+  const done = R.finish();
+  assert.ok(done.overturn); assert.equal(R.left.player, 2, '번복이면 요청 횟수를 돌려준다');
+  assert.equal(a.root.x, 99, '판독 뒤 원래 상태로 돌아온다');
+  R.begin({ kind: 'line', truth: 'foul', call: 'foul', margin: -0.1, keyT: 1, at: { x: 1, y: 0, z: 1 } }, 'player', '팀');
+  R.skip(); assert.equal(R.phase, 'verdict');
+  R.finish(); assert.equal(R.left.player, 1);
 });

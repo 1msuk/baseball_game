@@ -97,7 +97,8 @@
      * @param {{moves:Array<{from:number,to:number,out?:boolean}>, hit?:number}} play
      *   from 0은 타자, to 4는 홈. hit은 안타로 인정된 루타 수
      */
-    applyPlay({ moves, hit = 0, type = '' }) {
+    applyPlay(play) {
+      const { moves, hit = 0, type = '', notOut = false } = play;
       const outs = moves.filter((m) => m.out).length;
       this.outs = Math.min(3, this.outs + outs);
       // 포스아웃이나 타자주자의 1루 전 아웃으로 이닝이 끝나면 그 사이 득점은 무효다.
@@ -110,10 +111,22 @@
       }
       this.bases = next;
       if (type === 'error') this._st.errors++; // 실책 출루는 안타로 세지 않는다
+      if (notOut) this._st.strikeouts++; // 낫아웃은 출루해도 기록상 삼진이다
       if (hit) this._st.hits++;
       if (hit === 4) this._st.homeRuns++;
       this._newBatter();
       return this._score(runs, hit === 4);
+    }
+
+    /** 비디오 판독으로 판정이 번복될 때 되돌리기 위한 상태 사본 */
+    snapshot() {
+      const { balls, strikes, outs, inning, top, over, pa } = this;
+      return JSON.parse(JSON.stringify({ balls, strikes, outs, inning, top, over, pa, score: this.score, bases: this.bases, stats: this.stats, pitchStats: this.pitchStats }));
+    }
+
+    restore(s) {
+      const c = JSON.parse(JSON.stringify(s));
+      Object.assign(this, c);
     }
 
     /** 다음 타자. pa는 타석 번호로, 화면에서 타자가 바뀌었는지 알아보는 데 쓴다. */

@@ -160,3 +160,9 @@ kbd { margin-left: .4em; font: inherit; opacity: .6; }
 /* 홈런 컷인 동안은 화면 위 버튼을 숨겨 한 장면처럼 보이게 한다. */
 /* 홈런 1인칭 연출 중에는 화면 버튼을 숨긴다 */
 [data-cutin] :is(#btnBunt, #btnDodge, #btnPause, #btnMute, #pitchPick, #controls) { visibility: hidden; }
+
+/* 비디오 판독 요청 버튼: 결과 안내 아래 가운데, 금색으로 깜빡인다 */
+#btnReview { position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%); background: var(--gold); color: var(--ink, #1d1330); font-size: 1.05rem; padding: .6em 1.2em; border-radius: 999px; animation: reviewPulse 1s ease-in-out infinite; z-index: 5; }
+#btnReview[hidden] { display: none; }
+@keyframes reviewPulse { 50% { box-shadow: 0 0 0 8px rgba(255, 207, 63, .35); } }
+@media (prefers-reduced-motion: reduce) { #btnReview { animation: none; } }

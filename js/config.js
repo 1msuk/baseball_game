@@ -14,6 +14,7 @@
     BALL_IN_PLAY: 'BALL_IN_PLAY',
     FIGHT: 'FIGHT',
     RESULT: 'RESULT',
+    REVIEW: 'REVIEW', // 비디오 판독
     GAME_OVER: 'GAME_OVER',
   });
 
@@ -27,7 +28,8 @@
     [S.BATTING]: [S.READY, S.BALL_IN_PLAY, S.RESULT, S.FIGHT],
     [S.BALL_IN_PLAY]: [S.RESULT],
     [S.FIGHT]: [S.READY, S.GAME_OVER, S.TITLE, S.RESULT], // RESULT: 항의하다 퇴장당한 경우
-    [S.RESULT]: [S.READY, S.FIGHT, S.GAME_OVER], // FIGHT: 고의 사구 벤치클리어링, 프레이밍 항의
+    [S.RESULT]: [S.READY, S.FIGHT, S.GAME_OVER, S.REVIEW], // FIGHT: 고의 사구 벤치클리어링, REVIEW: 비디오 판독 요청
+    [S.REVIEW]: [S.RESULT], // 판독이 끝나면 (번복된) 결과로 돌아간다
     [S.GAME_OVER]: [S.TITLE, S.READY],
   });
 
